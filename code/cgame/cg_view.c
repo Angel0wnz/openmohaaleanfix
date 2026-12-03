@@ -431,6 +431,31 @@ void CG_OffsetFirstPersonView(refEntity_t *pREnt, qboolean bUseWorldPosition)
         }
 
         iMask = MASK_PLAYERSOLID;
+
+        //
+        // Community patch:
+        //  Keep the camera within the server's head radius of the
+        //  model's eyes bone, so leaning or pitching down can't put
+        //  the view over cover while the head stays hidden.
+        //  Matches the server-side clamp on the bullet origin.
+        //
+        if (cgs.gametype != GT_SINGLE_PLAYER && cgs.fEyeHeadRadius > 0 && iTag != -1) {
+            orientation_t oHead;
+            vec3_t        vHead, vToCam;
+            float         fLen;
+
+            oHead = cgi.TIKI_Orientation(pREnt, iTag);
+            VectorCopy(pCent->lerpOrigin, vHead);
+            for (i = 0; i < 3; i++) {
+                VectorMA(vHead, oHead.origin[i], pREnt->axis[i], vHead);
+            }
+
+            VectorSubtract(origin, vHead, vToCam);
+            fLen = VectorLength(vToCam);
+            if (fLen > cgs.fEyeHeadRadius) {
+                VectorMA(vHead, cgs.fEyeHeadRadius / fLen, vToCam, origin);
+            }
+        }
     }
 
     vStart[0] = cg.predicted_player_state.origin[0];

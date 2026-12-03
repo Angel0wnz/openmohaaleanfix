@@ -134,6 +134,8 @@ void CG_ParseServerinfo(void)
     info           = CG_ConfigString(CS_SERVERINFO);
     cgs.gametype   = atoi(Info_ValueForKey(info, "g_gametype"));
     cgs.dmflags    = atoi(Info_ValueForKey(info, "dmflags"));
+    // Community patch: camera must stay near the model's head (0 = off)
+    cgs.fEyeHeadRadius = atof(Info_ValueForKey(info, "g_eyeofs_headradius"));
     cgs.teamflags  = atoi(Info_ValueForKey(info, "teamflags"));
     cgs.fraglimit  = atoi(Info_ValueForKey(info, "fraglimit"));
     cgs.timelimit  = atoi(Info_ValueForKey(info, "timelimit"));
