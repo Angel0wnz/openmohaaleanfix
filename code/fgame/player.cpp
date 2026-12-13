@@ -4478,9 +4478,13 @@ void Player::ClientThink(void)
         m_vViewPos = camera->origin;
         m_vViewAng = camera->angles;
     } else {
-        m_vViewPos[0] = (float)current_eyeinfo->ofs[0] + origin[0];
-        m_vViewPos[1] = (float)current_eyeinfo->ofs[1] + origin[1];
-        m_vViewPos[2] = (float)current_eyeinfo->ofs[2] + origin[2];
+        // Community patch:
+        //  The eye offset comes from the client and was trusted blindly.
+        //  Bullets are fired from m_vViewPos, so a desynced or modified
+        //  lean could put the shot origin past cover or inside a wall.
+        m_vViewPos = ValidateEyePosition(
+            Vector(current_eyeinfo->ofs[0], current_eyeinfo->ofs[1], current_eyeinfo->ofs[2])
+        );
 
         m_vViewAng[0] = current_eyeinfo->angles[0];
         m_vViewAng[1] = current_eyeinfo->angles[1];
@@ -8276,6 +8280,151 @@ void Player::showModel(void)
 Vector Player::EyePosition(void)
 {
     return m_vViewPos;
+}
+
+/*
+==============
+Player::ComputeExpectedEyeOffset
+
+Community patch.
+Mirrors the non-world-position branch of CG_OffsetFirstPersonView
+(cg_view.c) using the server's own player state, so the server knows
+where the client's camera should be, lean included.
+View bob and view-height smoothing are left out; the tolerance covers them.
+==============
+*/
+Vector Player::ComputeExpectedEyeOffset(void)
+{
+    vec3_t vEye, vStart, vDelta, vEnd;
+    vec3_t vPivotAng, vForward, vLeft;
+    float  fViewHeight = client->ps.viewheight;
+    float  fPitch      = AngleNormalize180(v_angle[PITCH]);
+
+    VectorSet(vEye, 0, 0, fViewHeight);
+
+    VectorSet(vPivotAng, fPitch, v_angle[YAW], 0);
+    AngleVectorsLeft(vPivotAng, vForward, vLeft, NULL);
+
+    // pitch pivot
+    VectorCopy(vEye, vStart);
+    if (client->ps.pm_type != PM_CLIMBWALL) {
+        vStart[2] -= fViewHeight * (fPitch > 0 ? 0.4f : 0.2f);
+    } else {
+        vStart[2] -= fViewHeight * 0.15f;
+    }
+    VectorSubtract(vEye, vStart, vDelta);
+    RotatePointAroundVector(vEnd, vLeft, vDelta, fPitch * 0.4f);
+    VectorAdd(vStart, vEnd, vEye);
+
+    // lean pivot (28.7 units below the eye, rotated around the view forward)
+    if (client->ps.fLeanAngle) {
+        VectorCopy(vEye, vStart);
+        vStart[2] -= 28.7f;
+        VectorSubtract(vEye, vStart, vDelta);
+        RotatePointAroundVector(vEnd, vForward, vDelta, client->ps.fLeanAngle);
+        VectorAdd(vStart, vEnd, vEye);
+    }
+
+    return Vector(vEye);
+}
+
+/*
+==============
+Player::ValidateEyePosition
+
+Community patch.
+1. Clamp the client-reported eye offset to within g_eyeofs_tolerance
+   units of the server-computed one.
+2. Trace from the un-leaned eye to the result so the eye (and therefore
+   the bullet origin) can never end up inside or past world geometry.
+==============
+*/
+Vector Player::ValidateEyePosition(const Vector& vClientOfs)
+{
+    static const Vector vMins(-4, -4, -4);
+    static const Vector vMaxs(4, 4, 4);
+    Vector              vOfs, vExpected, vDiff, vSafe, vWanted;
+    float               fTol, fLen;
+    trace_t             trace;
+
+    if (!g_eyeofs_validate || !g_eyeofs_validate->integer || g_gametype->integer == GT_SINGLE_PLAYER) {
+        return origin + vClientOfs;
+    }
+
+    vExpected = ComputeExpectedEyeOffset();
+    vOfs      = vClientOfs;
+    fTol      = g_eyeofs_tolerance ? g_eyeofs_tolerance->value : 8.0f;
+    if (fTol < 0) {
+        fTol = 0;
+    }
+
+    vDiff = vOfs - vExpected;
+    fLen  = vDiff.length();
+    if (fLen > fTol) {
+        vOfs = vExpected + vDiff * (fTol / fLen);
+    }
+
+    // Un-leaned eye, always inside the player's own box
+    vSafe   = origin + Vector(0, 0, client->ps.viewheight);
+    vWanted = origin + vOfs;
+
+    //
+    // Anchor the eye to the model's actual head.
+    //  The camera math (pivot rotation) and the model's bone posing
+    //  don't line up, especially when leaning right or pitching down,
+    //  so the camera could clear a sandbag or window ledge while the
+    //  head hitbox stayed hidden behind it. Bullets now start no
+    //  further than g_eyeofs_headradius from the visible head, and
+    //  must have a clear line from the head to the eye.
+    //
+    if (g_eyeofs_headradius && g_eyeofs_headradius->value > 0 && edict->tiki) {
+        int iTag = gi.Tag_NumForName(edict->tiki, "eyes bone");
+
+        if (iTag != -1) {
+            orientation_t oHead;
+            Vector        vHead;
+            float         fRadius = g_eyeofs_headradius->value;
+            int           i;
+
+            AnglesToAxis(angles, orientation);
+            oHead = G_TIKI_Orientation(edict, iTag);
+
+            vHead = origin;
+            for (i = 0; i < 3; i++) {
+                vHead += Vector(orientation[i]) * oHead.origin[i];
+            }
+
+            vDiff = vWanted - vHead;
+            fLen  = vDiff.length();
+            if (fLen > fRadius) {
+                vWanted = vHead + vDiff * (fRadius / fLen);
+            }
+
+            // un-leaned eye -> head
+            trace = G_Trace(vSafe, vMins, vMaxs, vHead, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition head");
+            if (trace.startsolid || trace.allsolid) {
+                return vSafe;
+            }
+            if (trace.fraction < 1.0f) {
+                return Vector(trace.endpos);
+            }
+
+            // head -> eye
+            trace = G_Trace(vHead, vMins, vMaxs, vWanted, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition eye");
+            if (trace.startsolid || trace.allsolid) {
+                return vHead;
+            }
+
+            return Vector(trace.endpos);
+        }
+    }
+
+    trace = G_Trace(vSafe, vMins, vMaxs, vWanted, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition");
+    if (trace.startsolid || trace.allsolid) {
+        return vSafe;
+    }
+
+    return Vector(trace.endpos);
 }
 
 void Player::ModifyHeight(Event *ev)

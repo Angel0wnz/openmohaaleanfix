@@ -144,6 +144,9 @@ extern cvar_t *g_gametype;
 extern cvar_t *g_gametypestring;
 extern cvar_t *g_realismmode;
 extern cvar_t *g_teamdamage;
+extern cvar_t *g_eyeofs_validate;
+extern cvar_t *g_eyeofs_tolerance;
+extern cvar_t *g_eyeofs_headradius;
 extern cvar_t *g_healthdrop;
 extern cvar_t *g_healrate;
 

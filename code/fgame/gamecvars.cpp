@@ -139,6 +139,9 @@ cvar_t *g_gametype;
 cvar_t *g_gametypestring;
 cvar_t *g_realismmode;
 cvar_t *g_teamdamage;
+cvar_t *g_eyeofs_validate;
+cvar_t *g_eyeofs_tolerance;
+cvar_t *g_eyeofs_headradius;
 cvar_t *g_healthdrop;
 cvar_t *g_healrate;
 
@@ -466,6 +469,12 @@ void CVAR_Init(void)
     }
 
     g_teamdamage = gi.Cvar_Get("g_teamdamage", "0", 0);
+    // Community patch: server-authoritative eye/lean position
+    g_eyeofs_validate  = gi.Cvar_Get("g_eyeofs_validate", "1", 0);
+    g_eyeofs_tolerance = gi.Cvar_Get("g_eyeofs_tolerance", "8", 0);
+    // Max distance (units) the eye/bullet origin may be from the model's head.
+    // Sent to clients so they clamp their camera the same way. 0 = off.
+    g_eyeofs_headradius = gi.Cvar_Get("g_eyeofs_headradius", "10", CVAR_SERVERINFO);
     g_healthdrop = gi.Cvar_Get("g_healthdrop", "1", 0);
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         g_healrate = gi.Cvar_Get("g_healrate", "10", 0);

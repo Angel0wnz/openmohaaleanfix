@@ -692,6 +692,8 @@ public:
 
     void   TestThread(Event *ev);
     Vector EyePosition(void) override;
+    Vector ComputeExpectedEyeOffset(void);
+    Vector ValidateEyePosition(const Vector& vClientOfs);
     Vector GunTarget(bool bNoCollision, const vec3_t position, const vec3_t forward) override;
 
     void GotKill(Event *ev);
