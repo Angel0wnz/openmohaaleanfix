@@ -431,6 +431,32 @@ void CG_OffsetFirstPersonView(refEntity_t *pREnt, qboolean bUseWorldPosition)
         }
 
         iMask = MASK_PLAYERSOLID;
+
+        //
+        // Community patch (lean/peek fix, mode B):
+        //  Move the camera to where the model's head really is for this
+        //  pose (pitching down, leaning, crouched), using a fitted formula
+        //  shared with the server. No bones are read, so the view model
+        //  and pose caches are untouched. The traces below still keep the
+        //  camera out of walls.
+        //
+        if (cgs.gametype != GT_SINGLE_PLAYER && cgs.iEyeCameraMode == 1) {
+            vec3_t vPose, vYawAng, vYawFwd, vYawLeft;
+
+            BG_EyeCameraPoseOffset(
+                cg.predicted_player_state.viewheight,
+                cg.predicted_player_state.viewangles[PITCH],
+                cg.predicted_player_state.fLeanAngle,
+                vPose
+            );
+
+            VectorSet(vYawAng, 0, cg.predicted_player_state.viewangles[YAW], 0);
+            AngleVectorsLeft(vYawAng, vYawFwd, vYawLeft, NULL);
+
+            VectorMA(origin, vPose[0], vYawFwd, origin);
+            VectorMA(origin, vPose[1], vYawLeft, origin);
+            origin[2] += vPose[2];
+        }
     }
 
     vStart[0] = cg.predicted_player_state.origin[0];

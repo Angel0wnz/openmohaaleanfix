@@ -8326,6 +8326,18 @@ Vector Player::ComputeExpectedEyeOffset(void)
         VectorAdd(vStart, vEnd, vEye);
     }
 
+    // mode B: clients move their camera to the head for the pose
+    if (g_eyeofs_camera && g_eyeofs_camera->integer == 1) {
+        vec3_t vPose, vYawAng, vYawFwd, vYawLeft;
+
+        BG_EyeCameraPoseOffset(fViewHeight, fPitch, client->ps.fLeanAngle, vPose);
+        VectorSet(vYawAng, 0, v_angle[YAW], 0);
+        AngleVectorsLeft(vYawAng, vYawFwd, vYawLeft, NULL);
+        VectorMA(vEye, vPose[0], vYawFwd, vEye);
+        VectorMA(vEye, vPose[1], vYawLeft, vEye);
+        vEye[2] += vPose[2];
+    }
+
     return Vector(vEye);
 }
 

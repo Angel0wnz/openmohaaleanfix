@@ -143,6 +143,7 @@ cvar_t *g_eyeofs_validate;
 cvar_t *g_eyeofs_tolerance;
 cvar_t *g_eyeofs_headradius;
 cvar_t *g_eyeofs_debug;
+cvar_t *g_eyeofs_camera;
 cvar_t *g_healthdrop;
 cvar_t *g_healrate;
 
@@ -478,6 +479,9 @@ void CVAR_Init(void)
     g_eyeofs_headradius = gi.Cvar_Get("g_eyeofs_headradius", "10", CVAR_SERVERINFO);
     // 1 = print camera vs head offsets for the local player (tuning aid)
     g_eyeofs_debug = gi.Cvar_Get("g_eyeofs_debug", "0", 0);
+    // Lean/peek fix mode, sent to clients: 0 = A (bullets anchored to the head),
+    // 1 = B (A + first-person camera moved to the head for the pose)
+    g_eyeofs_camera = gi.Cvar_Get("g_eyeofs_camera", "0", CVAR_SERVERINFO);
     g_healthdrop = gi.Cvar_Get("g_healthdrop", "1", 0);
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         g_healrate = gi.Cvar_Get("g_healrate", "10", 0);

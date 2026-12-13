@@ -148,6 +148,7 @@ extern cvar_t *g_eyeofs_validate;
 extern cvar_t *g_eyeofs_tolerance;
 extern cvar_t *g_eyeofs_headradius;
 extern cvar_t *g_eyeofs_debug;
+extern cvar_t *g_eyeofs_camera;
 extern cvar_t *g_healthdrop;
 extern cvar_t *g_healrate;
 

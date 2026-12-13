@@ -731,6 +731,11 @@ movement on the server game.
     void BG_PlayerStateToEntityState(playerState_t *ps, entityState_t *s, qboolean snap);
     void BG_PlayerStateToEntityStateExtraPolate(playerState_t *ps, entityState_t *s, int time, qboolean snap);
 
+    // Community patch (mode B): offset from the first-person camera to where
+    // the model's head really is for this pose, in the yaw-only local frame
+    // (out[0]=forward, out[1]=left, out[2]=up). Fitted from measurements.
+    void BG_EyeCameraPoseOffset(float viewheight, float pitch, float leanAngle, vec3_t out);
+
     enum cg_message_ver_15_e {
         CGM_NONE,
         CGM_BULLET_1,

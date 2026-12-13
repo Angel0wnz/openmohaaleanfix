@@ -1748,3 +1748,75 @@ void PmoveAdjustAngleSettings_Client(
         EulerToQuat(pEntState->bone_angles[ARMS_TAG], pEntState->bone_quat[ARMS_TAG]);
     }
 }
+
+/*
+==============
+BG_EyeCameraPoseOffset
+
+Community patch (lean/peek fix, mode B).
+
+The first-person camera is a pivot rotation that doesn't follow the model's
+bone posing. Measured in game (g_eyeofs_debug), the head ends up lower and
+further out than the camera mostly when pitching down, and when leaning
+while pitched down or crouched. This returns the extra head-minus-camera
+offset caused by the pose (beyond the normal resting offset), so the camera
+can be moved to where the head really is without reading bones.
+
+Only pitching down is corrected; looking up is left alone.
+Coefficients: standing (viewheight 82) and crouched (48), lerped between.
+==============
+*/
+void BG_EyeCameraPoseOffset(float viewheight, float pitch, float leanAngle, vec3_t out)
+{
+    //                        down    leanR   leanL  down*R  down*L
+    static const float stand[3][5] = {
+        {-5.9f, 1.6f, 0.8f, -5.0f, -3.1f},   // forward
+        {1.4f, 1.0f, 0.8f, -19.2f, 16.9f},   // left
+        {-17.2f, 0.0f, 0.6f, -3.9f, -4.3f},  // up
+    };
+    static const float crouch[3][5] = {
+        {-1.5f, 0.7f, 0.4f, -9.8f, 2.6f},
+        {-0.4f, 5.2f, 0.5f, -18.4f, 19.0f},
+        {-15.5f, -4.5f, 10.1f, -1.7f, -9.6f},
+    };
+    float d, lr, ll, t;
+    float x[5];
+    int   i, j;
+
+    pitch = AngleNormalize180(pitch);
+
+    d  = pitch > 0 ? pitch / 90.0f : 0;
+    lr = leanAngle > 0 ? leanAngle / 40.0f : 0;
+    ll = leanAngle < 0 ? -leanAngle / 40.0f : 0;
+    if (d > 1) {
+        d = 1;
+    }
+    if (lr > 1.125f) {
+        lr = 1.125f;
+    }
+    if (ll > 1.125f) {
+        ll = 1.125f;
+    }
+
+    x[0] = d;
+    x[1] = lr;
+    x[2] = ll;
+    x[3] = d * lr;
+    x[4] = d * ll;
+
+    t = (82.0f - viewheight) / (82.0f - 48.0f);
+    if (t < 0) {
+        t = 0;
+    } else if (t > 1) {
+        t = 1;
+    }
+
+    for (i = 0; i < 3; i++) {
+        float vs = 0, vc = 0;
+        for (j = 0; j < 5; j++) {
+            vs += stand[i][j] * x[j];
+            vc += crouch[i][j] * x[j];
+        }
+        out[i] = vs + (vc - vs) * t;
+    }
+}
