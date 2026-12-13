@@ -257,6 +257,10 @@ extern "C" {
         float    fRefFovYSin;
         float    fRefFovYCos;
         float    fCurrentViewHeight;
+        // community patch: head ("eyes bone") world position of the local
+        // player's full body model, captured before the first-person model swap
+        vec3_t   vEyeHeadPos;
+        qboolean bEyeHeadValid;
         float    fCurrentViewBobPhase;
         float    fCurrentViewBobAmp;
 

@@ -439,16 +439,14 @@ void CG_OffsetFirstPersonView(refEntity_t *pREnt, qboolean bUseWorldPosition)
         //  the view over cover while the head stays hidden.
         //  Matches the server-side clamp on the bullet origin.
         //
-        if (cgs.gametype != GT_SINGLE_PLAYER && cgs.fEyeHeadRadius > 0 && iTag != -1) {
-            orientation_t oHead;
-            vec3_t        vHead, vToCam;
-            float         fLen;
+        //  pREnt is the first-person arms model here, which has no real
+        //  head, so use the head position captured from the full body
+        //  model in CG_ModelAnim before the swap.
+        if (cgs.gametype != GT_SINGLE_PLAYER && cgs.fEyeHeadRadius > 0 && cg.bEyeHeadValid) {
+            vec3_t vHead, vToCam;
+            float  fLen;
 
-            oHead = cgi.TIKI_Orientation(pREnt, iTag);
-            VectorCopy(pCent->lerpOrigin, vHead);
-            for (i = 0; i < 3; i++) {
-                VectorMA(vHead, oHead.origin[i], pREnt->axis[i], vHead);
-            }
+            VectorCopy(cg.vEyeHeadPos, vHead);
 
             VectorSubtract(origin, vHead, vToCam);
             fLen = VectorLength(vToCam);
