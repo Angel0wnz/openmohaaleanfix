@@ -1848,3 +1848,25 @@ void BG_EyeCameraRestOffset(float viewheight, vec3_t out)
         out[i] = stand[i] + (crouch[i] - stand[i]) * t;
     }
 }
+
+/*
+==============
+BG_EyeCameraModeBOffset
+
+Community patch (mode B): total camera move. The pose offset brings the
+camera to the head's normal relation; then, since at rest the camera sits
+above the head when crouched, lower it so it's at most headUp above it.
+==============
+*/
+void BG_EyeCameraModeBOffset(float viewheight, float pitch, float leanAngle, float headUp, vec3_t out)
+{
+    vec3_t vRest;
+
+    BG_EyeCameraPoseOffset(viewheight, pitch, leanAngle, out);
+    BG_EyeCameraRestOffset(viewheight, vRest);
+
+    // vRest[2] < 0: head is below the camera by -vRest[2]
+    if (vRest[2] + headUp < 0) {
+        out[2] += vRest[2] + headUp;
+    }
+}

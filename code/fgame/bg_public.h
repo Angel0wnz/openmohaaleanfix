@@ -738,6 +738,9 @@ movement on the server game.
     // Normal resting offset from the first-person camera to the model's head
     // (standing / crouched, lerped), same local frame as above.
     void BG_EyeCameraRestOffset(float viewheight, vec3_t out);
+    // Mode B camera move: pose offset, plus lowering the camera so it is never
+    // more than headUp above the head (crouched, the camera sits above it).
+    void BG_EyeCameraModeBOffset(float viewheight, float pitch, float leanAngle, float headUp, vec3_t out);
 
     enum cg_message_ver_15_e {
         CGM_NONE,

@@ -396,6 +396,7 @@ extern "C" {
         gametype_t gametype;
         int        dmflags;
         int        iEyeCameraMode; // community patch: g_eyeofs_camera from serverinfo (1 = mode B)
+        float      fEyeHeadUp;     // community patch: g_eyeofs_headup from serverinfo
         int        teamflags;
         int        fraglimit;
         int        timelimit;

@@ -443,10 +443,11 @@ void CG_OffsetFirstPersonView(refEntity_t *pREnt, qboolean bUseWorldPosition)
         if (cgs.gametype != GT_SINGLE_PLAYER && cgs.iEyeCameraMode == 1) {
             vec3_t vPose, vYawAng, vYawFwd, vYawLeft;
 
-            BG_EyeCameraPoseOffset(
+            BG_EyeCameraModeBOffset(
                 cg.predicted_player_state.viewheight,
                 cg.predicted_player_state.viewangles[PITCH],
                 cg.predicted_player_state.fLeanAngle,
+                cgs.fEyeHeadUp,
                 vPose
             );
 

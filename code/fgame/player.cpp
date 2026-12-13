@@ -8331,7 +8331,7 @@ Vector Player::ComputeExpectedEyeOffset(void)
     if (g_eyeofs_camera && g_eyeofs_camera->integer == 1) {
         vec3_t vPose, vYawAng, vYawFwd, vYawLeft;
 
-        BG_EyeCameraPoseOffset(fViewHeight, fPitch, client->ps.fLeanAngle, vPose);
+        BG_EyeCameraModeBOffset(fViewHeight, fPitch, client->ps.fLeanAngle, g_eyeofs_headup ? g_eyeofs_headup->value : 2.0f, vPose);
         VectorSet(vYawAng, 0, v_angle[YAW], 0);
         AngleVectorsLeft(vYawAng, vYawFwd, vYawLeft, NULL);
         VectorMA(vEye, vPose[0], vYawFwd, vEye);
@@ -8453,6 +8453,14 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
 
             if (fLen > fRadius) {
                 vWanted = vAnchor + vDiff * (fRadius / fLen);
+            }
+
+            // Hard height cap: never start a shot higher than the head
+            // (+ g_eyeofs_headup). Crouched, the camera normally sits a few
+            // units above the head, which let shots clear cover the head
+            // was hidden behind.
+            if (g_eyeofs_headup && vWanted[2] > vHead[2] + g_eyeofs_headup->value) {
+                vWanted[2] = vHead[2] + g_eyeofs_headup->value;
             }
         }
     }
