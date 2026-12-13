@@ -448,6 +448,7 @@ void CG_OffsetFirstPersonView(refEntity_t *pREnt, qboolean bUseWorldPosition)
                 cg.predicted_player_state.viewangles[PITCH],
                 cg.predicted_player_state.fLeanAngle,
                 cgs.fEyeHeadUp,
+                cgs.fEyeHeadSide,
                 vPose
             );
 

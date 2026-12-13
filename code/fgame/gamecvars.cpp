@@ -145,6 +145,7 @@ cvar_t *g_eyeofs_headradius;
 cvar_t *g_eyeofs_debug;
 cvar_t *g_eyeofs_camera;
 cvar_t *g_eyeofs_headup;
+cvar_t *g_eyeofs_headside;
 cvar_t *g_healthdrop;
 cvar_t *g_healrate;
 
@@ -485,6 +486,8 @@ void CVAR_Init(void)
     g_eyeofs_camera = gi.Cvar_Get("g_eyeofs_camera", "0", CVAR_SERVERINFO);
     // Max height (units) the eye / bullet origin may be above the model's head (sent to clients)
     g_eyeofs_headup = gi.Cvar_Get("g_eyeofs_headup", "2", CVAR_SERVERINFO);
+    // Max sideways distance (units) the eye / bullet origin may be from the model's head (sent to clients)
+    g_eyeofs_headside = gi.Cvar_Get("g_eyeofs_headside", "2", CVAR_SERVERINFO);
     g_healthdrop = gi.Cvar_Get("g_healthdrop", "1", 0);
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         g_healrate = gi.Cvar_Get("g_healrate", "10", 0);

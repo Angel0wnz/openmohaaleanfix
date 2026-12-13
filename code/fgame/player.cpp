@@ -8331,7 +8331,14 @@ Vector Player::ComputeExpectedEyeOffset(void)
     if (g_eyeofs_camera && g_eyeofs_camera->integer == 1) {
         vec3_t vPose, vYawAng, vYawFwd, vYawLeft;
 
-        BG_EyeCameraModeBOffset(fViewHeight, fPitch, client->ps.fLeanAngle, g_eyeofs_headup ? g_eyeofs_headup->value : 2.0f, vPose);
+        BG_EyeCameraModeBOffset(
+            fViewHeight,
+            fPitch,
+            client->ps.fLeanAngle,
+            g_eyeofs_headup ? g_eyeofs_headup->value : 2.0f,
+            g_eyeofs_headside ? g_eyeofs_headside->value : 2.0f,
+            vPose
+        );
         VectorSet(vYawAng, 0, v_angle[YAW], 0);
         AngleVectorsLeft(vYawAng, vYawFwd, vYawLeft, NULL);
         VectorMA(vEye, vPose[0], vYawFwd, vEye);
@@ -8461,6 +8468,21 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
             // was hidden behind.
             if (g_eyeofs_headup && vWanted[2] > vHead[2] + g_eyeofs_headup->value) {
                 vWanted[2] = vHead[2] + g_eyeofs_headup->value;
+            }
+
+            // Hard sideways cap: never start a shot further to either side
+            // than the head (+ g_eyeofs_headside). Crouched, the camera sits
+            // ~11 units left of the head, which let crouched left-lean shots
+            // clear corners the head and shoulder were still behind.
+            if (g_eyeofs_headside) {
+                float fSideMax = g_eyeofs_headside->value;
+                float fSide    = DotProduct(vWanted - vHead, vYawLeft);
+
+                if (fSide > fSideMax) {
+                    vWanted -= vYawLeft * (fSide - fSideMax);
+                } else if (fSide < -fSideMax) {
+                    vWanted += vYawLeft * (-fSideMax - fSide);
+                }
             }
         }
     }

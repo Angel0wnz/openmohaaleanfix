@@ -1858,9 +1858,10 @@ camera to the head's normal relation; then, since at rest the camera sits
 above the head when crouched, lower it so it's at most headUp above it.
 ==============
 */
-void BG_EyeCameraModeBOffset(float viewheight, float pitch, float leanAngle, float headUp, vec3_t out)
+void BG_EyeCameraModeBOffset(float viewheight, float pitch, float leanAngle, float headUp, float headSide, vec3_t out)
 {
     vec3_t vRest;
+    float  fSide;
 
     BG_EyeCameraPoseOffset(viewheight, pitch, leanAngle, out);
     BG_EyeCameraRestOffset(viewheight, vRest);
@@ -1868,5 +1869,14 @@ void BG_EyeCameraModeBOffset(float viewheight, float pitch, float leanAngle, flo
     // vRest[2] < 0: head is below the camera by -vRest[2]
     if (vRest[2] + headUp < 0) {
         out[2] += vRest[2] + headUp;
+    }
+
+    // fSide > 0: camera is to the left of the head (crouched: ~11 units),
+    // which let crouched players see around left corners with the head hidden
+    fSide = -vRest[1];
+    if (fSide > headSide) {
+        out[1] -= fSide - headSide;
+    } else if (fSide < -headSide) {
+        out[1] += -headSide - fSide;
     }
 }

@@ -137,6 +137,7 @@ void CG_ParseServerinfo(void)
     // Community patch: lean/peek fix camera mode (0 = A: bullets only, 1 = B: camera too)
     cgs.iEyeCameraMode = atoi(Info_ValueForKey(info, "g_eyeofs_camera"));
     cgs.fEyeHeadUp     = Info_ValueForKey(info, "g_eyeofs_headup")[0] ? atof(Info_ValueForKey(info, "g_eyeofs_headup")) : 2.0f;
+    cgs.fEyeHeadSide   = Info_ValueForKey(info, "g_eyeofs_headside")[0] ? atof(Info_ValueForKey(info, "g_eyeofs_headside")) : 2.0f;
     cgs.teamflags  = atoi(Info_ValueForKey(info, "teamflags"));
     cgs.fraglimit  = atoi(Info_ValueForKey(info, "fraglimit"));
     cgs.timelimit  = atoi(Info_ValueForKey(info, "timelimit"));
