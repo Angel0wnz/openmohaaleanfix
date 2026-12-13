@@ -257,10 +257,6 @@ extern "C" {
         float    fRefFovYSin;
         float    fRefFovYCos;
         float    fCurrentViewHeight;
-        // community patch: head ("eyes bone") world position of the local
-        // player's full body model, captured before the first-person model swap
-        vec3_t   vEyeHeadPos;
-        qboolean bEyeHeadValid;
         float    fCurrentViewBobPhase;
         float    fCurrentViewBobAmp;
 
@@ -399,7 +395,6 @@ extern "C" {
         int        serverLagTime;
         gametype_t gametype;
         int        dmflags;
-        float      fEyeHeadRadius; // community patch: max camera distance from head bone
         int        teamflags;
         int        fraglimit;
         int        timelimit;

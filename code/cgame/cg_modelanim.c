@@ -1395,29 +1395,6 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
         if (!bThirdPerson) {
             // first person view
 
-            //
-            // Community patch:
-            //  Capture where the full body model's head is now, before
-            //  'model' is swapped to the first-person arms model below.
-            //  CG_OffsetFirstPersonView uses it to keep the camera near
-            //  the visible head.
-            //
-            cg.bEyeHeadValid = qfalse;
-            if (cgs.fEyeHeadRadius > 0) {
-                int iHeadTag = cgi.Tag_NumForName(model.tiki, "eyes bone");
-
-                if (iHeadTag != -1) {
-                    orientation_t oHead = cgi.TIKI_Orientation(&model, iHeadTag);
-                    int           j;
-
-                    VectorCopy(cent->lerpOrigin, cg.vEyeHeadPos);
-                    for (j = 0; j < 3; j++) {
-                        VectorMA(cg.vEyeHeadPos, oHead.origin[j], model.axis[j], cg.vEyeHeadPos);
-                    }
-                    cg.bEyeHeadValid = qtrue;
-                }
-            }
-
             if (!(cg.predicted_player_state.pm_flags & PMF_CAMERA_VIEW)
                 && (cg.snap->ps.stats[STAT_HEALTH] <= 0 || cg_animationviewmodel->integer)) {
                 // use world position for this case
