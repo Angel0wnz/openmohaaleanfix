@@ -1820,3 +1820,31 @@ void BG_EyeCameraPoseOffset(float viewheight, float pitch, float leanAngle, vec3
         out[i] = vs + (vc - vs) * t;
     }
 }
+
+/*
+==============
+BG_EyeCameraRestOffset
+
+Community patch: measured head-minus-camera offset in a neutral pose
+(no lean, looking ahead). The model's head sits in front of the camera,
+and when crouched also to the right and lower.
+==============
+*/
+void BG_EyeCameraRestOffset(float viewheight, vec3_t out)
+{
+    static const float stand[3]  = {11.6f, -1.7f, -1.4f};
+    static const float crouch[3] = {15.7f, -11.0f, -5.6f};
+    float              t;
+    int                i;
+
+    t = (82.0f - viewheight) / (82.0f - 48.0f);
+    if (t < 0) {
+        t = 0;
+    } else if (t > 1) {
+        t = 1;
+    }
+
+    for (i = 0; i < 3; i++) {
+        out[i] = stand[i] + (crouch[i] - stand[i]) * t;
+    }
+}

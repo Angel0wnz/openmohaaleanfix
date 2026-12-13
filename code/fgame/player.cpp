@@ -1998,6 +1998,7 @@ Player::Player()
     mLastTrailTime    = 0;
     m_pLastSpawnpoint = NULL;
     m_iEyeDebugNextTime = 0;
+    m_bEyeCameraValid   = false;
 
     voted                      = false;
     m_fInvulnerableTimeElapsed = 0;
@@ -8360,6 +8361,8 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
     float               fTol, fLen;
     trace_t             trace;
 
+    m_bEyeCameraValid = false;
+
     if (!g_eyeofs_validate || !g_eyeofs_validate->integer || g_gametype->integer == GT_SINGLE_PLAYER) {
         return origin + vClientOfs;
     }
@@ -8381,21 +8384,28 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
     vSafe   = origin + Vector(0, 0, client->ps.viewheight);
     vWanted = origin + vOfs;
 
+    // The (sanity-clamped) camera: shots aim at what its crosshair is on
+    m_vEyeCameraPos   = vWanted;
+    m_bEyeCameraValid = true;
+
     //
     // Anchor the eye to the model's actual head.
     //  The camera math (pivot rotation) and the model's bone posing
-    //  don't line up, especially when leaning right or pitching down,
-    //  so the camera could clear a sandbag or window ledge while the
-    //  head hitbox stayed hidden behind it. Bullets now start no
-    //  further than g_eyeofs_headradius from the visible head, and
-    //  must have a clear line from the head to the eye.
+    //  don't line up when pitching down or leaning while crouched, so the
+    //  camera could clear a sandbag or window ledge while the head hitbox
+    //  stayed hidden behind it. The head normally sits in front of the
+    //  camera (more so when crouched), so measure from the head's normal
+    //  resting spot relative to the camera: only the abnormal, pose-caused
+    //  part is limited to g_eyeofs_headradius.
     //
     if (g_eyeofs_headradius && g_eyeofs_headradius->value > 0 && edict->tiki) {
         int iTag = gi.Tag_NumForName(edict->tiki, "eyes bone");
 
         if (iTag != -1) {
             orientation_t oHead;
-            Vector        vHead;
+            Vector        vHead, vAnchor;
+            Vector        vYawFwd, vYawLeft;
+            vec3_t        vRest;
             float         fRadius = g_eyeofs_headradius->value;
             int           i;
 
@@ -8407,7 +8417,11 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
                 vHead += Vector(orientation[i]) * oHead.origin[i];
             }
 
-            vDiff = vWanted - vHead;
+            AngleVectorsLeft(Vector(0, v_angle[YAW], 0), vYawFwd, vYawLeft, NULL);
+            BG_EyeCameraRestOffset(client->ps.viewheight, vRest);
+            vAnchor = vHead - vYawFwd * vRest[0] - vYawLeft * vRest[1] - Vector(0, 0, vRest[2]);
+
+            vDiff = vWanted - vAnchor;
             fLen  = vDiff.length();
 
             //
@@ -8416,56 +8430,59 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
             // Values are in the player's local frame (fwd / left / up).
             //
             if (g_eyeofs_debug && g_eyeofs_debug->integer && !(edict->r.svFlags & SVF_BOT) && level.inttime >= m_iEyeDebugNextTime) {
-                Vector vFwd, vLeft, vCam, vHd;
+                Vector vCam, vHd;
 
                 m_iEyeDebugNextTime = level.inttime + 250;
-                AngleVectorsLeft(Vector(0, v_angle[YAW], 0), vFwd, vLeft, NULL);
                 vCam = vClientOfs;
                 vHd  = vHead - origin;
                 gi.Printf(
-                    "EYEDBG lean %.1f pitch %.1f vh %d | cam f %.1f l %.1f u %.1f | head f %.1f l %.1f u %.1f | dist %.1f\n",
+                    "EYEDBG lean %.1f pitch %.1f vh %d | cam f %.1f l %.1f u %.1f | head f %.1f l %.1f u %.1f | dist %.1f | posedist %.1f\n",
                     client->ps.fLeanAngle,
                     AngleNormalize180(v_angle[PITCH]),
                     client->ps.viewheight,
-                    DotProduct(vCam, vFwd),
-                    DotProduct(vCam, vLeft),
+                    DotProduct(vCam, vYawFwd),
+                    DotProduct(vCam, vYawLeft),
                     vCam[2],
-                    DotProduct(vHd, vFwd),
-                    DotProduct(vHd, vLeft),
+                    DotProduct(vHd, vYawFwd),
+                    DotProduct(vHd, vYawLeft),
                     vHd[2],
-                    (origin + vClientOfs - vHead).length()
+                    (origin + vClientOfs - vHead).length(),
+                    fLen
                 );
             }
 
             if (fLen > fRadius) {
-                vWanted = vHead + vDiff * (fRadius / fLen);
+                vWanted = vAnchor + vDiff * (fRadius / fLen);
             }
-
-            // un-leaned eye -> head
-            trace = G_Trace(vSafe, vMins, vMaxs, vHead, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition head");
-            if (trace.startsolid || trace.allsolid) {
-                return vSafe;
-            }
-            if (trace.fraction < 1.0f) {
-                return Vector(trace.endpos);
-            }
-
-            // head -> eye
-            trace = G_Trace(vHead, vMins, vMaxs, vWanted, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition eye");
-            if (trace.startsolid || trace.allsolid) {
-                return vHead;
-            }
-
-            return Vector(trace.endpos);
         }
     }
 
-    trace = G_Trace(vSafe, vMins, vMaxs, vWanted, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition");
-    if (trace.startsolid || trace.allsolid) {
-        return vSafe;
-    }
+    //
+    // Keep the eye (bullet origin) out of walls, along the same path the
+    // first-person camera uses (straight up/down from the body, then
+    // sideways), so any legal lean around a corner passes while leaning
+    // into or through a wall doesn't. A straight line from the body to a
+    // leaned eye would clip door frames and corners.
+    //
+    {
+        Vector vMid;
 
-    return Vector(trace.endpos);
+        vMid    = vSafe;
+        vMid[2] = vWanted[2];
+        trace   = G_Trace(vSafe, vec_zero, vec_zero, vMid, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition height");
+        if (trace.startsolid || trace.allsolid) {
+            return vSafe;
+        }
+
+        vMid       = trace.endpos;
+        vWanted[2] = vMid[2];
+        trace = G_Trace(vMid, vec_zero, vec_zero, vWanted, this, MASK_PLAYERSOLID, qfalse, "Player::ValidateEyePosition lateral");
+        if (trace.startsolid || trace.allsolid) {
+            return vMid;
+        }
+
+        return Vector(trace.endpos);
+    }
 }
 
 void Player::ModifyHeight(Event *ev)

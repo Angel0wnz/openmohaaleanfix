@@ -476,7 +476,7 @@ void CVAR_Init(void)
     g_eyeofs_tolerance = gi.Cvar_Get("g_eyeofs_tolerance", "8", 0);
     // Max distance (units) the eye/bullet origin may be from the model's head.
     // Sent to clients so they clamp their camera the same way. 0 = off.
-    g_eyeofs_headradius = gi.Cvar_Get("g_eyeofs_headradius", "10", CVAR_SERVERINFO);
+    g_eyeofs_headradius = gi.Cvar_Get("g_eyeofs_headradius", "4", CVAR_SERVERINFO);
     // 1 = print camera vs head offsets for the local player (tuning aid)
     g_eyeofs_debug = gi.Cvar_Get("g_eyeofs_debug", "0", 0);
     // Lean/peek fix mode, sent to clients: 0 = A (bullets anchored to the head),

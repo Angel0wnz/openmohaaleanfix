@@ -330,6 +330,10 @@ public:
 
     float  m_fHealRate;
     Vector m_vViewPos;
+    // community patch: where the client camera really is (crosshair origin), used
+    // to aim bullets at the crosshair point when m_vViewPos was moved
+    Vector m_vEyeCameraPos;
+    bool   m_bEyeCameraValid;
     Vector m_vViewAng;
     Vector mvTrail[MAX_TRAILS];
     Vector mvTrailEyes[MAX_TRAILS];

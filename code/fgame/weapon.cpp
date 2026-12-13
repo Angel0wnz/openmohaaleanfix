@@ -1679,6 +1679,33 @@ void Weapon::GetMuzzlePosition(vec3_t position, vec3_t vBarrelPos, vec3_t forwar
 
             VectorCopy(player->m_vViewPos, position);
 
+            //
+            // Community patch (lean/peek fix):
+            //  When the server moved the bullet origin off the client's
+            //  camera (anchoring it to the head), aim at the point the
+            //  crosshair is on instead of firing parallel to the view,
+            //  so shots land where the player aimed. Cover between the
+            //  real origin and that point still blocks the shot.
+            //
+            if ((forward || right || up) && player->m_bEyeCameraValid
+                && (player->m_vEyeCameraPos - player->m_vViewPos).lengthSquared() > 0.01f) {
+                Vector  vViewFwd, vAimEnd, vAimDir;
+                trace_t aimTrace;
+
+                AngleVectors(player->m_vViewAng, vViewFwd, NULL, NULL);
+                vAimEnd  = player->m_vEyeCameraPos + vViewFwd * 8192.0f;
+                aimTrace = G_Trace(
+                    player->m_vEyeCameraPos, vec_zero, vec_zero, vAimEnd, player, MASK_SHOT, qfalse, "Weapon::GetMuzzlePosition aim"
+                );
+
+                if (!aimTrace.startsolid && !aimTrace.allsolid) {
+                    vAimDir = Vector(aimTrace.endpos) - Vector(position);
+                    if (vAimDir.length() > 16.0f) {
+                        AngleVectors(vAimDir.toAngles(), forward, right, up);
+                    }
+                }
+            }
+
             if (this->GetRawTag(GetTagBarrel(), &barrel_or) && vBarrelPos) {
                 VectorCopy(owner->origin, vBarrelPos);
                 for (i = 0; i < 3; i++) {

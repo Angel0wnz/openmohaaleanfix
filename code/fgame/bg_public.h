@@ -735,6 +735,9 @@ movement on the server game.
     // the model's head really is for this pose, in the yaw-only local frame
     // (out[0]=forward, out[1]=left, out[2]=up). Fitted from measurements.
     void BG_EyeCameraPoseOffset(float viewheight, float pitch, float leanAngle, vec3_t out);
+    // Normal resting offset from the first-person camera to the model's head
+    // (standing / crouched, lerped), same local frame as above.
+    void BG_EyeCameraRestOffset(float viewheight, vec3_t out);
 
     enum cg_message_ver_15_e {
         CGM_NONE,
