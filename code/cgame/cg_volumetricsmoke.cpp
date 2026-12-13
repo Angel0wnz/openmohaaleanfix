@@ -682,19 +682,32 @@ void ClientGameCommandManager::SpawnVSSSource(int count, int timealive)
     Vector       vNewForward;
     str          sSmokeName;
     cvssource_t *pSource;
+    float        fMaxCount;
+
+    //
+    // Community patch:
+    //  vss_maxcount is the step the spawn loop below counts down by.
+    //  A blank or zero value (e.g. written by the advanced options menu)
+    //  made 'iSmokeLeft -= vss_maxcount' never progress, freezing the game
+    //  on the first smoke effect (gunfire, bullet impacts on metal...).
+    //
+    fMaxCount = vss_maxcount->value;
+    if (fMaxCount < 1.0f) {
+        fMaxCount = 1.0f;
+    }
 
     if (m_spawnthing->cgd.alpha <= 0.0) {
         return;
     }
     fDensity = this->m_spawnthing->cgd.alpha;
-    fRadius  = this->m_spawnthing->cgd.scale * vss_maxcount->value * 0.1;
+    fRadius  = this->m_spawnthing->cgd.scale * fMaxCount * 0.1;
     if (fRadius > 32.0) {
         fRadius = 32.0;
     }
 
     if (m_spawnthing->cgd.flags & T_CIRCLE) {
         fAngle     = 0.0;
-        fAngleStep = 360.0 / (count / vss_maxcount->value);
+        fAngleStep = 360.0 / (count / fMaxCount);
     }
 
     iSmokeType = 0;
@@ -728,12 +741,12 @@ void ClientGameCommandManager::SpawnVSSSource(int count, int timealive)
     }
 
     fCountScale = m_spawnthing->cgd.life / 1000;
-    if (count * fCountScale < vss_maxcount->value) {
+    if (count * fCountScale < fMaxCount) {
         iSmokeLeft = count * fCountScale;
     } else {
         iSmokeLeft = (int)(fCountScale * count * cg_effectdetail->value);
-        if (iSmokeLeft < vss_maxcount->value) {
-            iSmokeLeft = (int)vss_maxcount->value;
+        if (iSmokeLeft < fMaxCount) {
+            iSmokeLeft = (int)fMaxCount;
         }
     }
 
@@ -755,8 +768,8 @@ void ClientGameCommandManager::SpawnVSSSource(int count, int timealive)
             pSource->newRadius = fRadius;
         }
 
-        if (iSmokeLeft < vss_maxcount->value) {
-            pSource->newRadius = iSmokeLeft / vss_maxcount->value * pSource->newRadius;
+        if (iSmokeLeft < fMaxCount) {
+            pSource->newRadius = iSmokeLeft / fMaxCount * pSource->newRadius;
         }
 
         if (vss_color->value) {
@@ -885,7 +898,7 @@ void ClientGameCommandManager::SpawnVSSSource(int count, int timealive)
             cgi.R_GetLightingForSmoke(pSource->newLighting, pSource->newOrigin);
         }
 
-        iSmokeLeft -= vss_maxcount->value;
+        iSmokeLeft -= fMaxCount;
     }
 }
 
