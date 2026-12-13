@@ -694,6 +694,7 @@ public:
     Vector EyePosition(void) override;
     Vector ComputeExpectedEyeOffset(void);
     Vector ValidateEyePosition(const Vector& vClientOfs);
+    int    m_iEyeDebugNextTime; // community patch: g_eyeofs_debug throttle (not archived)
     Vector GunTarget(bool bNoCollision, const vec3_t position, const vec3_t forward) override;
 
     void GotKill(Event *ev);

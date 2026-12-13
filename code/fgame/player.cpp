@@ -1997,6 +1997,7 @@ Player::Player()
     mCurTrailOrigin   = 0;
     mLastTrailTime    = 0;
     m_pLastSpawnpoint = NULL;
+    m_iEyeDebugNextTime = 0;
 
     voted                      = false;
     m_fInvulnerableTimeElapsed = 0;
@@ -8396,6 +8397,34 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
 
             vDiff = vWanted - vHead;
             fLen  = vDiff.length();
+
+            //
+            // Community patch debug: log camera vs head offsets so the
+            // first-person camera can be tuned to match the model.
+            // Values are in the player's local frame (fwd / left / up).
+            //
+            if (g_eyeofs_debug && g_eyeofs_debug->integer && !(edict->r.svFlags & SVF_BOT) && level.inttime >= m_iEyeDebugNextTime) {
+                Vector vFwd, vLeft, vCam, vHd;
+
+                m_iEyeDebugNextTime = level.inttime + 250;
+                AngleVectorsLeft(Vector(0, v_angle[YAW], 0), vFwd, vLeft, NULL);
+                vCam = vClientOfs;
+                vHd  = vHead - origin;
+                gi.Printf(
+                    "EYEDBG lean %.1f pitch %.1f vh %d | cam f %.1f l %.1f u %.1f | head f %.1f l %.1f u %.1f | dist %.1f\n",
+                    client->ps.fLeanAngle,
+                    AngleNormalize180(v_angle[PITCH]),
+                    client->ps.viewheight,
+                    DotProduct(vCam, vFwd),
+                    DotProduct(vCam, vLeft),
+                    vCam[2],
+                    DotProduct(vHd, vFwd),
+                    DotProduct(vHd, vLeft),
+                    vHd[2],
+                    (origin + vClientOfs - vHead).length()
+                );
+            }
+
             if (fLen > fRadius) {
                 vWanted = vHead + vDiff * (fRadius / fLen);
             }
