@@ -23,6 +23,9 @@ env:
 jobs:
   build:
     strategy:
+      # Don't cancel the other Linux builds (e.g. linux-amd64, needed for
+      # dedicated servers) when one exotic architecture fails
+      fail-fast: false
       matrix:
         architecture: [
           {name: 'amd64',   os: "ubuntu-22.04-arm", package: 'x86-64-linux-gnu',      triple: 'x86_64-linux-gnu',      arch_option: 'linux-x86_64'},
