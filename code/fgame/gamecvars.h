@@ -151,6 +151,8 @@ extern cvar_t *g_eyeofs_debug;
 extern cvar_t *g_eyeofs_camera;
 extern cvar_t *g_eyeofs_headup;
 extern cvar_t *g_eyeofs_headside;
+extern cvar_t *g_eyeofs_blockedxhair;
+extern cvar_t *g_eyeofs_blockedmargin;
 extern cvar_t *g_healthdrop;
 extern cvar_t *g_healrate;
 

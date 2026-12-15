@@ -1363,6 +1363,31 @@ void CG_DrawCrosshair()
         return;
     }
 
+    //
+    // Community patch: the server says a shot fired now would hit cover
+    //  before the point the crosshair is on. Show a red struck-through
+    //  circle instead of the crosshair (and in the middle of scopes).
+    //  Firing is NOT blocked.
+    //
+    if (cg.snap->ps.stats[STAT_SHOTBLOCKED] && cg_shotblocked->integer) {
+        shader = cgi.R_RegisterShaderNoMip("textures/hud/shotblocked");
+        if (shader) {
+            float size = cg_shotblocked_size->value;
+
+            if (size < 4) {
+                size = 4;
+            }
+            width  = size * cgs.uiHiResScale[0];
+            height = size * cgs.uiHiResScale[1];
+            x      = (cgs.glconfig.vidWidth - width) * 0.5f;
+            y      = (cgs.glconfig.vidHeight - height) * 0.5f;
+
+            cgi.R_SetColor(NULL);
+            cgi.R_DrawStretchPic(x, y, width, height, 0, 0, 1, 1, shader);
+            return;
+        }
+    }
+
     // Fixed in OPM: R_RegisterShaderNoMip
     //  Use R_RegisterShaderNoMip, as it's UI stuff
 

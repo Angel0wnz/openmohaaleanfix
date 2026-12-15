@@ -84,6 +84,8 @@ cvar_t *cg_drawsvlag;
 cvar_t *cg_crosshair;
 cvar_t *cg_crosshair_friend;
 cvar_t *ui_crosshair;
+cvar_t *cg_shotblocked;
+cvar_t *cg_shotblocked_size;
 cvar_t *vm_offset_max;
 cvar_t *vm_offset_speed;
 cvar_t *vm_sway_front;
@@ -179,6 +181,9 @@ void CG_RegisterCvars(void)
         cg_crosshair_friend = cgi.Cvar_Get("cg_crosshair_friend", "textures/hud/crosshair", CVAR_ARCHIVE);
     }
     ui_crosshair                  = cgi.Cvar_Get("ui_crosshair", "1", CVAR_ARCHIVE);
+    // Community patch: "shot blocked" crosshair (1 = show) and its size
+    cg_shotblocked                = cgi.Cvar_Get("cg_shotblocked", "1", CVAR_ARCHIVE);
+    cg_shotblocked_size           = cgi.Cvar_Get("cg_shotblocked_size", "24", CVAR_ARCHIVE);
     vm_offset_max                 = cgi.Cvar_Get("vm_offset_max", "8.0", 0);
     vm_offset_speed               = cgi.Cvar_Get("vm_offset_speed", "8.0", 0);
     vm_sway_front                 = cgi.Cvar_Get("vm_sway_front", "0.1", 0);

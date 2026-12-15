@@ -549,6 +549,7 @@ movement on the server game.
         STAT_INFOCLIENT_HEALTH,
         STAT_DAMAGEDIR,
         STAT_SECONDARY_AMMO, // added in 2.0
+        STAT_SHOTBLOCKED,    // community patch: shot would hit cover before the crosshair
         STAT_LAST_STAT
     } playerstat_t;
 

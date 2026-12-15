@@ -146,6 +146,8 @@ cvar_t *g_eyeofs_debug;
 cvar_t *g_eyeofs_camera;
 cvar_t *g_eyeofs_headup;
 cvar_t *g_eyeofs_headside;
+cvar_t *g_eyeofs_blockedxhair;
+cvar_t *g_eyeofs_blockedmargin;
 cvar_t *g_healthdrop;
 cvar_t *g_healrate;
 
@@ -488,6 +490,11 @@ void CVAR_Init(void)
     g_eyeofs_headup = gi.Cvar_Get("g_eyeofs_headup", "2", CVAR_SERVERINFO);
     // Max sideways distance (units) the eye / bullet origin may be from the model's head (sent to clients)
     g_eyeofs_headside = gi.Cvar_Get("g_eyeofs_headside", "2", CVAR_SERVERINFO);
+    // Show a "shot blocked" crosshair when the real bullet origin can't reach
+    // what the crosshair is on (1 = on). Margin = how much closer (units) the
+    // blocking surface must be than the crosshair point.
+    g_eyeofs_blockedxhair  = gi.Cvar_Get("g_eyeofs_blockedxhair", "1", 0);
+    g_eyeofs_blockedmargin = gi.Cvar_Get("g_eyeofs_blockedmargin", "16", 0);
     g_healthdrop = gi.Cvar_Get("g_healthdrop", "1", 0);
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         g_healrate = gi.Cvar_Get("g_healrate", "10", 0);

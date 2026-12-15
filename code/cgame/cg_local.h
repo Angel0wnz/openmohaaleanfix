@@ -483,6 +483,8 @@ extern "C" {
     extern cvar_t *cg_crosshair;
     extern cvar_t *cg_crosshair_friend;
     extern cvar_t *ui_crosshair;
+    extern cvar_t *cg_shotblocked;
+    extern cvar_t *cg_shotblocked_size;
     extern cvar_t *vm_offset_max;
     extern cvar_t *vm_offset_speed;
     extern cvar_t *vm_sway_front;

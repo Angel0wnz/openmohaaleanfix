@@ -7575,6 +7575,13 @@ void Player::UpdateStats(void)
          && (activeweap && !activeweap->IsSubclassOfInventoryItem() && activeweap->GetUseCrosshair()))
         || m_pTurret || (m_pVehicle && m_pVehicle->IsSubclassOfVehicleTank());
 
+    // Community patch: tell the client when its shot would hit cover
+    //  before reaching what the crosshair is on (only while a crosshair
+    //  or scope is shown)
+    client->ps.stats[STAT_SHOTBLOCKED] =
+        (client->ps.stats[STAT_CROSSHAIR] || (client->ps.stats[STAT_INZOOM] && client->ps.stats[STAT_INZOOM] <= 30))
+        && IsShotBlocked();
+
     client->ps.stats[STAT_COMPASSNORTH] = ANGLE2SHORT(world->m_fNorth);
 
     if (VectorCompare(vObjectiveLocation, vec_zero)) {
@@ -8513,6 +8520,62 @@ Vector Player::ValidateEyePosition(const Vector& vClientOfs)
 
         return Vector(trace.endpos);
     }
+}
+
+/*
+====================
+Player::IsShotBlocked
+
+Community patch: the bullet origin can be held back (anchored to the head)
+from where the client's camera is. Returns true when a shot fired now would
+hit world/cover noticeably before the point the crosshair is on, so the
+client can show a "blocked" crosshair. Never stops firing.
+====================
+*/
+bool Player::IsShotBlocked(void)
+{
+    Vector  vFwd, vEnd;
+    trace_t camTrace, shotTrace;
+    float   fMargin;
+
+    if (!g_eyeofs_blockedxhair || !g_eyeofs_blockedxhair->integer) {
+        return false;
+    }
+    if (g_gametype->integer == GT_SINGLE_PLAYER || (edict->r.svFlags & SVF_BOT)) {
+        return false;
+    }
+    if (camera || m_pTurret || m_pVehicle || IsDead() || IsSpectator()) {
+        return false;
+    }
+    if (!m_bEyeCameraValid || (m_vEyeCameraPos - m_vViewPos).lengthSquared() < 0.25f) {
+        // shot starts where the camera is: whatever you see, you can hit
+        return false;
+    }
+
+    fMargin = g_eyeofs_blockedmargin ? g_eyeofs_blockedmargin->value : 16.0f;
+    if (fMargin < 0) {
+        fMargin = 0;
+    }
+
+    AngleVectors(m_vViewAng, vFwd, NULL, NULL);
+    vEnd     = m_vEyeCameraPos + vFwd * 8192.0f;
+    camTrace = G_Trace(m_vEyeCameraPos, vec_zero, vec_zero, vEnd, this, MASK_SHOT, qfalse, "Player::IsShotBlocked cam");
+    if (camTrace.startsolid || camTrace.allsolid) {
+        return false;
+    }
+
+    shotTrace =
+        G_Trace(m_vViewPos, vec_zero, vec_zero, camTrace.endpos, this, MASK_SHOT, qfalse, "Player::IsShotBlocked shot");
+    if (shotTrace.fraction >= 1.0f && !shotTrace.startsolid) {
+        return false;
+    }
+
+    // Hitting a player/body on the way isn't cover
+    if (shotTrace.ent && shotTrace.ent->entity && shotTrace.ent->entity->IsSubclassOfSentient()) {
+        return false;
+    }
+
+    return (Vector(camTrace.endpos) - Vector(shotTrace.endpos)).length() > fMargin;
 }
 
 void Player::ModifyHeight(Event *ev)
