@@ -2099,7 +2099,7 @@ void Level::EventSetDMRespawning(Event *ev)
 
 void Level::EventGetDMRoundLimit(Event *ev)
 {
-    ev->AddInteger(dmManager.GetRoundLimit());
+    ev->AddFloat(dmManager.GetRoundLimit()); // community patch: fractional minutes
 }
 
 void Level::EventSetDMRoundLimit(Event *ev)

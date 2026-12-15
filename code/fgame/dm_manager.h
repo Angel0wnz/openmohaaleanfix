@@ -230,7 +230,7 @@ public:
     bool       GameAllowsRespawns(void) const;
     void       SetGameAllowsRespawns(bool bAllow);
     bool       AllowRespawn(void) const;
-    int        GetRoundLimit(void) const;
+    float      GetRoundLimit(void) const; // community patch: minutes, fractions allowed (2.75 = 2:45)
     void       SetDefaultRoundLimit(int round_limit);
     const_str  GetClockSide(void) const;
     void       SetClockSide(const_str s);

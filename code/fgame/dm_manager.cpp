@@ -1188,7 +1188,7 @@ bool DM_Manager::CheckEndMatch()
         if (g_gametype->integer == GT_TOW) {
             cvar_t *g_TOW_winstate = gi.Cvar_Get("g_TOW_winstate", "", 0);
             if (!g_TOW_winstate || !g_TOW_winstate->integer) {
-                int roundLimit = GetRoundLimit();
+                float roundLimit = GetRoundLimit();
 
                 if (!level.m_bIgnoreClock && roundLimit > 0 && level.time >= m_iDefaultRoundLimit * 60 + m_fRoundTime) {
                     switch (m_csTeamClockSide) {
@@ -1270,7 +1270,7 @@ bool DM_Manager::CheckEndMatch()
     }
 
     if (AllowRespawn() || (!m_team_axis.IsDead() && !m_team_allies.IsDead())) {
-        int roundLimit = GetRoundLimit();
+        float roundLimit = GetRoundLimit();
 
         if (roundLimit > 0 && level.time >= roundLimit * 60 + m_fRoundTime) {
             if (m_csTeamBombPlantSide != STRING_DRAW) {
@@ -1679,11 +1679,13 @@ float DM_Manager::GetMatchStartTime(void)
     }
 }
 
-int DM_Manager::GetRoundLimit() const
+float DM_Manager::GetRoundLimit() const
 {
-    int round_limit = roundlimit->integer;
+    // Community patch: use the cvar's float value so rounds can be set in
+    // fractions of a minute (roundlimit 2.75 = 2:45). Whole numbers behave as before.
+    float round_limit = roundlimit->value;
 
-    if (!round_limit) {
+    if (round_limit <= 0) {
         round_limit = m_iDefaultRoundLimit;
     }
 
