@@ -3731,6 +3731,9 @@ void Player::SetMoveInfo(pmove_t *pm, usercmd_t *ucmd)
 
     pm->protocol = g_protocol;
 
+    // Community patch: lean wall stop
+    pm->leanWallStop = (g_gametype->integer != GT_SINGLE_PLAYER && g_lean_wallstop && g_lean_wallstop->integer) ? qtrue : qfalse;
+
     // Added in OPM
     //  Initialize the ground entity
     pm->ps->groundEntityNum = ENTITYNUM_NONE;

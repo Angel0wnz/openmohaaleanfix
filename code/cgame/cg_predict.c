@@ -529,6 +529,9 @@ void CG_PredictPlayerState(void)
 
     cg_pmove.protocol = cg_protocol;
 
+    // Community patch: lean wall stop, predicted the same as the server
+    cg_pmove.leanWallStop = (cgs.gametype != GT_SINGLE_PLAYER && cgs.iLeanWallStop) ? qtrue : qfalse;
+
     // save the state before the pmove so we can detect transitions
     oldPlayerState = cg.predicted_player_state;
 

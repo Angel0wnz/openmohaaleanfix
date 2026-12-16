@@ -138,6 +138,7 @@ void CG_ParseServerinfo(void)
     cgs.iEyeCameraMode = atoi(Info_ValueForKey(info, "g_eyeofs_camera"));
     cgs.fEyeHeadUp     = Info_ValueForKey(info, "g_eyeofs_headup")[0] ? atof(Info_ValueForKey(info, "g_eyeofs_headup")) : 2.0f;
     cgs.fEyeHeadSide   = Info_ValueForKey(info, "g_eyeofs_headside")[0] ? atof(Info_ValueForKey(info, "g_eyeofs_headside")) : 2.0f;
+    cgs.iLeanWallStop  = atoi(Info_ValueForKey(info, "g_lean_wallstop"));
     cgs.teamflags  = atoi(Info_ValueForKey(info, "teamflags"));
     cgs.fraglimit  = atoi(Info_ValueForKey(info, "fraglimit"));
     cgs.timelimit  = atoi(Info_ValueForKey(info, "timelimit"));

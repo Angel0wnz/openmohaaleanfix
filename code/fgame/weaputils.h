@@ -85,6 +85,14 @@ public:
 	bool m_bArcToTarget;
 	// Added in 2.30
 	bool m_bDieInWater;
+
+	// Community patch: grenade sky pass
+	bool   m_bSkyPass;
+	bool   m_bSkyPassRestoreVel;
+	bool   m_bSkyPassWasBelow;
+	Vector m_vSkyPassVel;
+	float  m_fSkyPassZ;
+	float  m_fSkyPassStart;
 	// Added in 2.0
 	int m_iTeam;
 
@@ -152,6 +160,9 @@ public:
 	// Added in OPM
 	//
 	bool			CheckTeams(void);
+	bool			TrySkyPass(void);
+	void			SkyPassThink(void);
+	void			EndSkyPass(void);
 };
 
 inline void Projectile::SetMartyr(int entnum)

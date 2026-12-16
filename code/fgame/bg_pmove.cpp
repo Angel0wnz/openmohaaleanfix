@@ -1282,6 +1282,68 @@ PmoveSingle
 ================
 */
 
+
+/*
+================
+PM_LeanWallStop
+
+Community patch: leaning used to ignore walls, so the upper body rotated
+into the wall and the head/shoulder stuck out on the other side. Trace the
+head (and the leading shoulder) from upright to the leaned position and stop
+the lean where they meet solid. Corners and doorways keep the full lean.
+Done in the shared movement code so client prediction matches the server.
+================
+*/
+static void PM_LeanWallStop(void)
+{
+    static const vec3_t headMins = {-7, -7, -7};
+    static const vec3_t headMaxs = {7, 7, 7};
+    vec3_t              flatAng, fwd, right, up;
+    vec3_t              pivot, delta, rotated, from, to;
+    trace_t             trace;
+    float               fAngle    = pm->ps->fLeanAngle;
+    float               fFraction = 1.0f;
+    float               fHeights[2];
+    float               fSide[2];
+    int                 i;
+
+    VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
+    AngleVectors(flatAng, fwd, right, up);
+
+    // same pivot the camera uses: 28.7 units below the eye
+    VectorCopy(pm->ps->origin, pivot);
+    pivot[2] += pm->ps->viewheight - 28.7f;
+
+    // head, and the leading shoulder (lower and out to the lean side)
+    fHeights[0] = 28.7f;
+    fSide[0]    = 0;
+    fHeights[1] = 12.0f;
+    fSide[1]    = (fAngle > 0) ? 8.0f : -8.0f;
+
+    for (i = 0; i < 2; i++) {
+        VectorScale(right, fSide[i], delta);
+        delta[2] += fHeights[i];
+
+        VectorAdd(pivot, delta, from);
+
+        RotatePointAroundVector(rotated, fwd, delta, fAngle);
+        VectorAdd(pivot, rotated, to);
+
+        pm->trace(&trace, from, headMins, headMaxs, to, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
+        if (trace.startsolid || trace.allsolid) {
+            // already touching something upright; don't judge from in there
+            continue;
+        }
+        if (trace.fraction < fFraction) {
+            fFraction = trace.fraction;
+        }
+    }
+
+    if (fFraction < 1.0f) {
+        pm->ps->fLeanAngle = fAngle * fFraction;
+    }
+}
+
 void PmoveSingle(pmove_t *pmove)
 {
     vec3_t   tempVec;
@@ -1400,6 +1462,10 @@ void PmoveSingle(pmove_t *pmove)
 
     if (pm->ps->pm_flags & PMF_NO_HUD) {
         pm->ps->fLeanAngle = 0;
+    }
+
+    if (pm->leanWallStop && pm->ps->fLeanAngle) {
+        PM_LeanWallStop();
     }
 
     // update the viewangles

@@ -638,6 +638,12 @@ Projectile::Projectile()
     // Added in 2.30
     m_bDieInWater = false;
 
+    m_bSkyPass           = false;
+    m_bSkyPassRestoreVel = false;
+    m_bSkyPassWasBelow   = false;
+    m_fSkyPassZ          = 0;
+    m_fSkyPassStart      = 0;
+
     // make this shootable but non-solid on the client
     setContents(CONTENTS_SHOOTONLY);
 
@@ -1155,6 +1161,10 @@ void Projectile::Touch(Event *ev)
 
     // Remove it if we hit the sky
     if (HitSky()) {
+        // Community patch: grenades fly on through a sky ceiling instead
+        if (TrySkyPass()) {
+            return;
+        }
         PostEvent(EV_Remove, 0);
         return;
     }
@@ -1416,9 +1426,131 @@ void Projectile::Stopped(Event *ev)
     }
 }
 
+/*
+====================
+Community patch: grenade sky pass
+
+On many maps the sky is an invisible ceiling not far above the roofs, and a
+grenade touching it used to be deleted. Instead, a bouncing projectile that
+hits a sky ceiling keeps its arc (no collision) and starts colliding again
+once it falls back below the sky line, as if the sky were much higher.
+====================
+*/
+bool Projectile::TrySkyPass(void)
+{
+    if (!g_nade_skypass || !g_nade_skypass->integer) {
+        return false;
+    }
+    if (!(projFlags & P_BOUNCE_TOUCH)) {
+        return false;
+    }
+    if (m_bSkyPass) {
+        return true;
+    }
+    // only sky ceilings, while still going up
+    if (level.impact_trace.plane.normal[2] > -0.5f || velocity[2] <= 0) {
+        return false;
+    }
+
+    m_bSkyPass           = true;
+    m_bSkyPassRestoreVel = true;
+    m_bSkyPassWasBelow   = false;
+    m_vSkyPassVel        = velocity;
+    m_fSkyPassZ          = level.impact_trace.endpos[2];
+    m_fSkyPassStart      = level.time;
+
+    setMoveType(MOVETYPE_NOCLIP);
+    // outside the map the PVS can't see it; keep sending it so it's seen coming down
+    edict->r.svFlags |= SVF_BROADCAST;
+    flags |= FL_THINK;
+
+    if (g_nade_debug && g_nade_debug->integer) {
+        gi.Printf("NADEDBG sky pass start at %.0f %.0f %.0f\n", origin[0], origin[1], origin[2]);
+    }
+    return true;
+}
+
+void Projectile::EndSkyPass(void)
+{
+    m_bSkyPass = false;
+    edict->r.svFlags &= ~SVF_BROADCAST;
+    setMoveType(MOVETYPE_BOUNCE);
+    groundentity = NULL;
+
+    if (g_nade_debug && g_nade_debug->integer) {
+        gi.Printf("NADEDBG sky pass end at %.0f %.0f %.0f\n", origin[0], origin[1], origin[2]);
+    }
+}
+
+void Projectile::SkyPassThink(void)
+{
+    trace_t trace;
+    float   fCap;
+
+    if (m_bSkyPassRestoreVel) {
+        // the bounce off the sky already flipped the velocity; undo it
+        velocity             = m_vSkyPassVel;
+        m_bSkyPassRestoreVel = false;
+    }
+
+    // gravity (noclip movement doesn't add it)
+    velocity[2] -= gravity * sv_gravity->value * level.frametime;
+
+    // optional higher "virtual" ceiling
+    fCap = g_nade_skyheight ? g_nade_skyheight->value : 0;
+    if (fCap > 0 && origin[2] > m_fSkyPassZ + fCap && velocity[2] > 0) {
+        velocity[2] = -velocity[2] * 0.5f;
+    }
+
+    // safety: never fly around for long
+    if (level.time - m_fSkyPassStart > 10.0f || origin[2] < m_fSkyPassZ - 8192.0f) {
+        PostEvent(EV_Remove, 0);
+        m_bSkyPass = false;
+        return;
+    }
+
+    // still above the sky line, or still going up
+    if (origin[2] >= m_fSkyPassZ - 2.0f || velocity[2] > 0) {
+        return;
+    }
+
+    if (!m_bSkyPassWasBelow) {
+        Vector vProbe(origin[0], origin[1], m_fSkyPassZ - 2.0f);
+
+        m_bSkyPassWasBelow = true;
+
+        // came down over a roof? land on top of it instead of inside
+        trace = G_Trace(vProbe, mins, maxs, vProbe, this, MASK_PROJECTILE, false, "SkyPass probe");
+        if (!trace.startsolid && !trace.allsolid) {
+            trace = G_Trace(vProbe, mins, maxs, origin, this, MASK_PROJECTILE, false, "SkyPass down");
+            if (trace.fraction < 1.0f) {
+                setOrigin(trace.endpos);
+            }
+            EndSkyPass();
+            return;
+        }
+    }
+
+    // otherwise wait until it's out in the open
+    trace = G_Trace(origin, mins, maxs, origin, this, MASK_PROJECTILE, false, "SkyPass clear");
+    if (!trace.startsolid && !trace.allsolid) {
+        EndSkyPass();
+    }
+}
+
 void Projectile::Think()
 {
     float angle, spin;
+
+    if (m_bSkyPass) {
+        SkyPassThink();
+        if (m_bSkyPass) {
+            flags |= FL_THINK;
+        }
+        if (avelocity == vec_zero) {
+            return;
+        }
+    }
 
     avelocity.x *= 1.3f;
     angle = AngleNormalize180(angles.x);
@@ -1437,6 +1569,11 @@ void Projectile::Think()
         setAngles(Vector(0, angles.y, angles.z));
         avelocity = vec_zero;
         flags &= ~FL_THINK;
+    }
+
+    if (m_bSkyPass) {
+        // keep thinking until the sky pass is over
+        flags |= FL_THINK;
     }
 }
 
@@ -2991,6 +3128,55 @@ static int radiusdamage_compare(const void *elem1, const void *elem2)
     }
 }
 
+/*
+====================
+Community patch: explosion line-of-sight helpers
+
+A sight trace that starts inside solid is always blocked, so an explosion
+whose point ended up a few units inside the floor or a wall hurt nobody
+(the classic "grenade at my feet didn't kill"). Move such a point out to the
+nearest open space first.
+====================
+*/
+static bool RadiusDamage_PointSolid(const Vector& p, Entity *passent)
+{
+    trace_t trace;
+
+    trace = G_Trace(p, vec_zero, vec_zero, p, passent, CONTENTS_SOLID | CONTENTS_WEAPONCLIP, false, "RadiusDamage unstick");
+    return trace.startsolid || trace.allsolid;
+}
+
+static Vector RadiusDamage_Unstick(const Vector& origin, Entity *passent)
+{
+    static const float dirs[6][3] = {
+        {0,  0,  1 },
+        {0,  0,  -1},
+        {1,  0,  0 },
+        {-1, 0,  0 },
+        {0,  1,  0 },
+        {0,  -1, 0 }
+    };
+    int step, i;
+
+    if (!RadiusDamage_PointSolid(origin, passent)) {
+        return origin;
+    }
+
+    for (step = 1; step <= 16; step++) {
+        for (i = 0; i < 6; i++) {
+            Vector p = origin + Vector(dirs[i][0], dirs[i][1], dirs[i][2]) * (float)step;
+            if (!RadiusDamage_PointSolid(p, passent)) {
+                if (g_nade_debug && g_nade_debug->integer) {
+                    gi.Printf("NADEDBG explosion point was inside solid, moved %d units\n", step);
+                }
+                return p;
+            }
+        }
+    }
+
+    return origin;
+}
+
 void RadiusDamage(
     Vector   origin,
     Entity  *inflictor,
@@ -3062,6 +3248,38 @@ void RadiusDamage(
         ents.Sort(radiusdamage_compare);
     }
 
+    //
+    // Community patch: where the explosion "sees" from, and what blocks it
+    //
+    Vector vSightStart = origin;
+    int    iSightMask  = MASK_EXPLOSION;
+    bool   bMultiPoint = g_nade_multipoint && g_nade_multipoint->integer;
+
+    if (g_nade_ignoretriggers && g_nade_ignoretriggers->integer) {
+        // invisible trigger volumes (door/use/objective triggers) aren't cover
+        iSightMask &= ~CONTENTS_TRIGGER;
+    }
+    if (g_nade_unstick && g_nade_unstick->integer) {
+        vSightStart = RadiusDamage_Unstick(origin, inflictor);
+    }
+    if (bMultiPoint) {
+        // look from slightly above the point, so a floor lip/step edge
+        // right at the grenade doesn't block everything
+        trace_t trace = G_Trace(
+            vSightStart,
+            vec_zero,
+            vec_zero,
+            vSightStart + Vector(0, 0, 6),
+            inflictor,
+            CONTENTS_SOLID | CONTENTS_WEAPONCLIP,
+            false,
+            "RadiusDamage lift"
+        );
+        if (!trace.startsolid) {
+            vSightStart = trace.endpos;
+        }
+    }
+
     for (i = 1; i <= ents.NumObjects(); i++) {
         ent = ents.ObjectAt(i);
 
@@ -3071,10 +3289,44 @@ void RadiusDamage(
 
         // Add this in for deathmatch maybe
 
-        if (ent->getContents() == CONTENTS_CLAYPIDGEON
-            || G_SightTrace(
-                origin, vec_zero, vec_zero, ent->centroid, inflictor, ent, MASK_EXPLOSION, false, "RadiusDamage"
-            )) {
+        bool bVisible = false;
+        const char *pszWhy = "blocked";
+
+        if (ent->getContents() == CONTENTS_CLAYPIDGEON) {
+            bVisible = true;
+            pszWhy   = "claypigeon";
+        } else if (G_SightTrace(
+                       vSightStart, vec_zero, vec_zero, ent->centroid, inflictor, ent, iSightMask, false, "RadiusDamage"
+                   )) {
+            bVisible = true;
+            pszWhy   = "body";
+        } else if (bMultiPoint) {
+            // Community patch: any part of them in the open gets hit
+            Vector vFeet(ent->centroid[0], ent->centroid[1], ent->absmin[2] + 8);
+            Vector vHead(ent->centroid[0], ent->centroid[1], ent->absmax[2] - 8);
+
+            if (vFeet[2] < ent->centroid[2]
+                && G_SightTrace(vSightStart, vec_zero, vec_zero, vFeet, inflictor, ent, iSightMask, false, "RadiusDamage feet")) {
+                bVisible = true;
+                pszWhy   = "feet";
+            } else if (vHead[2] > ent->centroid[2]
+                && G_SightTrace(vSightStart, vec_zero, vec_zero, vHead, inflictor, ent, iSightMask, false, "RadiusDamage head")) {
+                bVisible = true;
+                pszWhy   = "head";
+            }
+        }
+
+        if (g_nade_debug && g_nade_debug->integer && ent->IsSubclassOfSentient()) {
+            gi.Printf(
+                "NADEDBG %s (ent %d) dist %.0f: %s\n",
+                ent->IsSubclassOfPlayer() ? ((Player *)ent)->client->pers.netname : ent->getClassname(),
+                ent->entnum,
+                (ent->centroid - origin).length(),
+                pszWhy
+            );
+        }
+
+        if (bVisible) {
             if (constant_damage) {
                 points = damage;
             } else {

@@ -148,6 +148,13 @@ cvar_t *g_eyeofs_headup;
 cvar_t *g_eyeofs_headside;
 cvar_t *g_eyeofs_blockedxhair;
 cvar_t *g_eyeofs_blockedmargin;
+cvar_t *g_nade_skypass;
+cvar_t *g_nade_skyheight;
+cvar_t *g_nade_multipoint;
+cvar_t *g_nade_unstick;
+cvar_t *g_nade_ignoretriggers;
+cvar_t *g_nade_debug;
+cvar_t *g_lean_wallstop;
 cvar_t *g_healthdrop;
 cvar_t *g_healrate;
 
@@ -495,6 +502,23 @@ void CVAR_Init(void)
     // blocking surface must be than the crosshair point.
     g_eyeofs_blockedxhair  = gi.Cvar_Get("g_eyeofs_blockedxhair", "1", 0);
     g_eyeofs_blockedmargin = gi.Cvar_Get("g_eyeofs_blockedmargin", "16", 0);
+
+    // Community patch: grenade fixes
+    //  skypass: grenades that hit a sky ceiling fly on through it and come back down
+    //  skyheight: optional cap (units above the sky) for that, 0 = no cap
+    //  multipoint: explosions check feet/body/head instead of only the body center
+    //  unstick: an explosion point stuck inside floor/wall is moved out first
+    //  ignoretriggers: invisible trigger volumes no longer block explosion damage
+    g_nade_skypass        = gi.Cvar_Get("g_nade_skypass", "1", 0);
+    g_nade_skyheight      = gi.Cvar_Get("g_nade_skyheight", "0", 0);
+    g_nade_multipoint     = gi.Cvar_Get("g_nade_multipoint", "1", 0);
+    g_nade_unstick        = gi.Cvar_Get("g_nade_unstick", "1", 0);
+    g_nade_ignoretriggers = gi.Cvar_Get("g_nade_ignoretriggers", "1", 0);
+    g_nade_debug          = gi.Cvar_Get("g_nade_debug", "0", 0);
+
+    // Community patch: leaning stops where the head/shoulder meets a wall
+    //  (serverinfo, so patched clients predict the same thing)
+    g_lean_wallstop = gi.Cvar_Get("g_lean_wallstop", "1", CVAR_SERVERINFO);
     g_healthdrop = gi.Cvar_Get("g_healthdrop", "1", 0);
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         g_healrate = gi.Cvar_Get("g_healrate", "10", 0);
