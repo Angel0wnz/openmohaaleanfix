@@ -1105,6 +1105,13 @@ void SV_Init (void)
     sv_netprofileoverlay = Cvar_Get("sv_netprofileoverlay", "0", 0);
     sv_netoptimize = Cvar_Get("sv_netoptimize", "0", 0);
 	sv_netoptimize_vistime = Cvar_Get("sv_netoptimize_vistime", "200", 0);
+	// Community patch: also send what the client is about to see when it
+	// peeks (where it is moving to, and a lean's width to each side), so
+	// players/bodies are already there the moment the peek reaches the server
+	sv_peek_lookahead = Cvar_Get("sv_peek_lookahead", "1", 0);
+	sv_peek_lookahead_time = Cvar_Get("sv_peek_lookahead_time", "0.2", 0);
+	sv_peek_lookahead_side = Cvar_Get("sv_peek_lookahead_side", "32", 0);
+	sv_peek_debug = Cvar_Get("sv_peek_debug", "0", 0);
     g_netoptimize = Cvar_Get("g_netoptimize", "1", 0);
 	sv_chatter = Cvar_Get( "sv_chatter", "0", 0 );
 	sv_lanForceRate = Cvar_Get ("sv_lanForceRate", "1", CVAR_ARCHIVE );

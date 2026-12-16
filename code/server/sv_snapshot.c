@@ -579,6 +579,9 @@ int EntityDistCheck(const vec3_t origin, const vec3_t forward, const gentity_t* 
 	return CULL_CLIP;
 }
 
+// Community patch: set while adding peek look-ahead viewpoints
+static qboolean sv_inPeekPass = qfalse;
+
 /*
 ===============
 SV_AddEntitiesVisibleFromPoint
@@ -711,7 +714,7 @@ static void SV_AddEntitiesVisibleFromPoint(const vec3_t origin, clientSnapshot_t
 				SV_AddEntToSnapshot(svEnt, ent, eNums, portalEnt, portalsky);
 				continue;
 			} else if (g_gametype->integer != GT_SINGLE_PLAYER && ent->s.parent < svs.iNumClients) {
-				SV_AddNonPVSSound(client, ent);
+				if (!sv_inPeekPass) SV_AddNonPVSSound(client, ent);
 				continue;
 			}
 
@@ -793,7 +796,7 @@ static void SV_AddEntitiesVisibleFromPoint(const vec3_t origin, clientSnapshot_t
 
 		if (g_gametype->integer != GT_SINGLE_PLAYER && ent->s.number < svs.iNumClients) {
 			if (!SV_ClientIsVisible(ent->s.number, client - svs.clients, check, forward, right)) {
-				SV_AddNonPVSSound(client, ent);
+				if (!sv_inPeekPass) SV_AddNonPVSSound(client, ent);
 				continue;
 			}
 		}
@@ -809,6 +812,115 @@ static void SV_AddEntitiesVisibleFromPoint(const vec3_t origin, clientSnapshot_t
 
 	if (!portalsky && skyorigin && !portalEnt) {
 		SV_AddEntitiesVisibleFromPoint(skyorigin->s.origin, frame, eNums, NULL, qtrue, client, angles);
+	}
+}
+
+/*
+=============
+SV_PeekPoint
+
+Community patch: moves a look-ahead point from the eye toward 'target',
+stopping short of walls so it never ends up inside or behind solid.
+Returns qfalse if it couldn't move a useful distance.
+=============
+*/
+static qboolean SV_PeekPoint(int passEnt, const vec3_t eye, const vec3_t target, vec3_t out) {
+	static const vec3_t mins = { -4, -4, -4 };
+	static const vec3_t maxs = { 4, 4, 4 };
+	trace_t tr;
+	vec3_t  delta;
+
+	SV_Trace(&tr, eye, mins, maxs, target, passEnt, MASK_PLAYERSOLID, qfalse, qfalse);
+	if (tr.startsolid || tr.allsolid) {
+		return qfalse;
+	}
+
+	VectorSubtract(tr.endpos, eye, delta);
+	if (VectorLength(delta) < 4.0f) {
+		return qfalse;
+	}
+
+	VectorCopy(tr.endpos, out);
+	return qtrue;
+}
+
+/*
+=============
+SV_AddPeekLookahead
+
+Community patch: the client predicts its own movement, so when it peeks
+around cover its screen is ahead of what the server last saw. Entities in
+the newly visible area were culled, and only show up a ping or more later
+("they were there but not on my screen"). Also add everything visible from
+where the eye is heading, and from a lean's width to each side.
+=============
+*/
+static void SV_AddPeekLookahead(client_t *client, playerState_t *ps, const vec3_t eye, const vec3_t ang, clientSnapshot_t *frame, snapshotEntityNumbers_t *eNums) {
+	static int nextDebugTime[MAX_CLIENTS];
+	vec3_t     points[3];
+	vec3_t     target, vel, forward, right;
+	int        numPoints = 0;
+	int        before, i;
+	int        passEnt = client - svs.clients;
+	float      fTime, fSide;
+
+	fTime = sv_peek_lookahead_time->value;
+	if (fTime < 0) {
+		fTime = 0;
+	} else if (fTime > 0.5f) {
+		fTime = 0.5f;
+	}
+
+	fSide = sv_peek_lookahead_side->value;
+	if (fSide < 0) {
+		fSide = 0;
+	} else if (fSide > 64) {
+		fSide = 64;
+	}
+
+	// where the eye is heading (horizontal movement only)
+	VectorSet(vel, ps->velocity[0], ps->velocity[1], 0);
+	if (fTime > 0 && VectorLength(vel) > 10.0f) {
+		VectorMA(eye, fTime, vel, target);
+		if (SV_PeekPoint(passEnt, eye, target, points[numPoints])) {
+			numPoints++;
+		}
+	}
+
+	// a lean/strafe-peek's width to each side
+	if (fSide > 0) {
+		vec3_t flatAng;
+
+		VectorSet(flatAng, 0, ang[YAW], 0);
+		AngleVectors(flatAng, forward, right, NULL);
+
+		VectorMA(eye, fSide, right, target);
+		if (SV_PeekPoint(passEnt, eye, target, points[numPoints])) {
+			numPoints++;
+		}
+		VectorMA(eye, -fSide, right, target);
+		if (SV_PeekPoint(passEnt, eye, target, points[numPoints])) {
+			numPoints++;
+		}
+	}
+
+	before = eNums->numSnapshotEntities;
+	sv_inPeekPass = qtrue;
+	for (i = 0; i < numPoints; i++) {
+		SV_AddEntitiesVisibleFromPoint(points[i], frame, eNums, NULL, qfalse, client, ang);
+	}
+	sv_inPeekPass = qfalse;
+
+	if (sv_peek_debug->integer && eNums->numSnapshotEntities > before && svs.time >= nextDebugTime[passEnt]) {
+		nextDebugTime[passEnt] = svs.time + 500;
+		Com_Printf(
+			"PEEKDBG %s: look-ahead sent %d extra entities (eye %.0f %.0f %.0f)\n",
+			client->name,
+			eNums->numSnapshotEntities - before,
+			eye[0],
+			eye[1],
+			eye[2]
+		);
 	}
 }
 
@@ -1092,6 +1204,11 @@ static void SV_BuildClientSnapshot( client_t *client ) {
 	// add all the entities directly visible to the eye, which
 	// may include portal entities that merge other viewpoints
 	SV_AddEntitiesVisibleFromPoint( org, frame, &entityNumbers, NULL, qfalse, client, ang );
+
+	// Community patch: peek look-ahead
+	if (sv_peek_lookahead->integer && !(ps->pm_flags & PMF_CAMERA_VIEW) && g_gametype->integer != GT_SINGLE_PLAYER) {
+		SV_AddPeekLookahead(client, ps, org, ang, frame, &entityNumbers);
+	}
 
 	// if there were portals visible, there may be out of order entities
 	// in the list which will need to be resorted for the delta compression
