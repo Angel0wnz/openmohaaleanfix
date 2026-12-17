@@ -1501,25 +1501,43 @@ Releasing lean straightens normally. Shared code: client predicts the same.
 
 static void PM_LeanWallStop(void)
 {
-    static const vec3_t boxMins = {-5, -5, -5};
-    static const vec3_t boxMaxs = {5, 5, 5};
-    vec3_t              flatAng, fwd, right, up;
-    vec3_t              pivot, delta, rotated, from, to;
+    // a bit bigger than the first-person camera's own wall box (6), so the
+    // camera never grazes the wall at the stop point (that caused a hitch)
+    static const vec3_t boxMins = {-7, -7, -7};
+    static const vec3_t boxMaxs = {7, 7, 7};
+    vec3_t              pivotAng, fwd, right, up;
+    vec3_t              eye, start, delta, rotated, from, to;
+    vec3_t              pivot;
     trace_t             trace;
     float               fWanted  = pm->ps->fLeanAngle;
     float               fAllowed = fWanted; // signed
+    float               fPitch   = AngleNormalize180(pm->ps->viewangles[PITCH]);
+    float               fViewHeight = pm->ps->viewheight;
     float               fHeights[2];
     float               fSide[2];
     int                 i, step;
 
-    VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
-    AngleVectors(flatAng, fwd, right, up);
+    // same path the first-person camera takes: pitch pivot first, then the
+    // lean rotates around the (pitched) view forward, 28.7 below the eye
+    VectorSet(pivotAng, fPitch, pm->ps->viewangles[YAW], 0);
+    AngleVectors(pivotAng, fwd, right, up);
 
-    // same pivot the camera uses: 28.7 units below the eye
-    VectorCopy(pm->ps->origin, pivot);
-    pivot[2] += pm->ps->viewheight - 28.7f;
+    VectorSet(eye, 0, 0, fViewHeight);
+    VectorCopy(eye, start);
+    start[2] -= fViewHeight * (fPitch > 0 ? 0.4f : 0.2f);
+    VectorSubtract(eye, start, delta);
+    {
+        vec3_t left;
+        VectorNegate(right, left);
+        RotatePointAroundVector(rotated, left, delta, fPitch * 0.4f);
+    }
+    VectorAdd(start, rotated, eye);
+    VectorAdd(pm->ps->origin, eye, eye);
 
-    // head, and the leading shoulder (lower and out to the lean side)
+    VectorCopy(eye, pivot);
+    pivot[2] -= 28.7f;
+
+    // head (= camera), and the leading shoulder (lower and out to the lean side)
     fHeights[0] = 28.7f;
     fSide[0]    = 0;
     fHeights[1] = 12.0f;
