@@ -1288,24 +1288,30 @@ PmoveSingle
 PM_LeanWallStop
 
 Community patch: leaning used to ignore walls, so the upper body rotated
-into the wall and the head/shoulder stuck out on the other side. Trace the
-head (and the leading shoulder) from upright to the leaned position and stop
-the lean where they meet solid. Corners and doorways keep the full lean.
-Done in the shared movement code so client prediction matches the server.
+into the wall and the head/shoulder stuck out on the other side.
+
+The head (and leading shoulder) move on a curve around the lean pivot.
+Walk that curve in small steps from upright to the wanted lean, find the
+angle where they first touch solid, and cap the lean there. The cap only
+depends on where the player stands, not on last frame's lean, so the lean
+holds steady against the wall instead of creeping back to straight.
+Releasing lean straightens normally. Shared code: client predicts the same.
 ================
 */
+#define LEAN_WALL_STEPS 8
+
 static void PM_LeanWallStop(void)
 {
-    static const vec3_t headMins = {-7, -7, -7};
-    static const vec3_t headMaxs = {7, 7, 7};
+    static const vec3_t boxMins = {-6, -6, -6};
+    static const vec3_t boxMaxs = {6, 6, 6};
     vec3_t              flatAng, fwd, right, up;
     vec3_t              pivot, delta, rotated, from, to;
     trace_t             trace;
-    float               fAngle    = pm->ps->fLeanAngle;
-    float               fFraction = 1.0f;
+    float               fWanted  = pm->ps->fLeanAngle;
+    float               fAllowed = fWanted; // signed
     float               fHeights[2];
     float               fSide[2];
-    int                 i;
+    int                 i, step;
 
     VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
     AngleVectors(flatAng, fwd, right, up);
@@ -1318,29 +1324,62 @@ static void PM_LeanWallStop(void)
     fHeights[0] = 28.7f;
     fSide[0]    = 0;
     fHeights[1] = 12.0f;
-    fSide[1]    = (fAngle > 0) ? 8.0f : -8.0f;
+    fSide[1]    = (fWanted > 0) ? 8.0f : -8.0f;
 
     for (i = 0; i < 2; i++) {
+        float fPrevAngle = 0;
+
         VectorScale(right, fSide[i], delta);
         delta[2] += fHeights[i];
-
         VectorAdd(pivot, delta, from);
 
-        RotatePointAroundVector(rotated, fwd, delta, fAngle);
-        VectorAdd(pivot, rotated, to);
-
-        pm->trace(&trace, from, headMins, headMaxs, to, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
+        // quick check upright: if this point is already touching, don't judge from in there
+        pm->trace(&trace, from, boxMins, boxMaxs, from, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
         if (trace.startsolid || trace.allsolid) {
-            // already touching something upright; don't judge from in there
             continue;
         }
-        if (trace.fraction < fFraction) {
-            fFraction = trace.fraction;
+
+        for (step = 1; step <= LEAN_WALL_STEPS; step++) {
+            float fAngle = fWanted * step / LEAN_WALL_STEPS;
+
+            // only steps up to what's still allowed matter
+            if (fabs(fPrevAngle) >= fabs(fAllowed)) {
+                break;
+            }
+
+            RotatePointAroundVector(rotated, fwd, delta, fAngle);
+            VectorAdd(pivot, rotated, to);
+
+            pm->trace(&trace, from, boxMins, boxMaxs, to, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
+            if (trace.fraction < 1.0f || trace.startsolid) {
+                float fContact = fPrevAngle + (fAngle - fPrevAngle) * trace.fraction;
+
+                // a hair short of touching
+                if (fWanted > 0) {
+                    fContact -= 0.5f;
+                    if (fContact < 0) {
+                        fContact = 0;
+                    }
+                } else {
+                    fContact += 0.5f;
+                    if (fContact > 0) {
+                        fContact = 0;
+                    }
+                }
+
+                if (fabs(fContact) < fabs(fAllowed)) {
+                    fAllowed = fContact;
+                }
+                break;
+            }
+
+            VectorCopy(to, from);
+            fPrevAngle = fAngle;
         }
     }
 
-    if (fFraction < 1.0f) {
-        pm->ps->fLeanAngle = fAngle * fFraction;
+    if (fabs(fAllowed) < fabs(fWanted)) {
+        pm->ps->fLeanAngle = fAllowed;
     }
 }
 
