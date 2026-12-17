@@ -1285,106 +1285,180 @@ PmoveSingle
 
 /*
 ================
+PM_BodyWallHeadPoint
+
+Community patch: where the model's head really is for the current pose
+(aim pitch, lean, crouch), using the same camera pivots the game uses plus
+the head offsets measured in game for the lean fix (BG_EyeCameraRestOffset
+and BG_EyeCameraPoseOffset).
+================
+*/
+static void PM_BodyWallHeadPoint(const vec3_t fwd, const vec3_t left, const vec3_t up, vec3_t out)
+{
+    vec3_t vEye, vStart, vDelta, vEnd, vPivotAng, vF, vL, vRest, vPose;
+    float  fViewHeight = pm->ps->viewheight;
+    float  fPitch      = AngleNormalize180(pm->ps->viewangles[PITCH]);
+
+    VectorSet(vEye, 0, 0, fViewHeight);
+    VectorSet(vPivotAng, fPitch, pm->ps->viewangles[YAW], 0);
+    AngleVectorsLeft(vPivotAng, vF, vL, NULL);
+
+    // pitch pivot
+    VectorCopy(vEye, vStart);
+    vStart[2] -= fViewHeight * (fPitch > 0 ? 0.4f : 0.2f);
+    VectorSubtract(vEye, vStart, vDelta);
+    RotatePointAroundVector(vEnd, vL, vDelta, fPitch * 0.4f);
+    VectorAdd(vStart, vEnd, vEye);
+
+    // lean pivot
+    if (pm->ps->fLeanAngle) {
+        VectorCopy(vEye, vStart);
+        vStart[2] -= 28.7f;
+        VectorSubtract(vEye, vStart, vDelta);
+        RotatePointAroundVector(vEnd, vF, vDelta, pm->ps->fLeanAngle);
+        VectorAdd(vStart, vEnd, vEye);
+    }
+
+    // measured head-minus-camera (rest + pose), in yaw space
+    BG_EyeCameraRestOffset(fViewHeight, vRest);
+    BG_EyeCameraPoseOffset(fViewHeight, fPitch, pm->ps->fLeanAngle, vPose);
+    VectorAdd(vRest, vPose, vRest);
+
+    VectorAdd(pm->ps->origin, vEye, out);
+    VectorMA(out, vRest[0], fwd, out);
+    VectorMA(out, vRest[1], left, out);
+    VectorMA(out, vRest[2], up, out);
+}
+
+/*
+================
+PM_BodyWallProbe
+
+Sweep a small box from 'start' (inside the player's own column) out to
+'end' (where a body part really is). If it's stopped by a wall, add the
+horizontal push needed to get that body part back out, and remember the
+direction so movement into it can be stopped.
+================
+*/
+static void PM_BodyWallProbe(const vec3_t start, const vec3_t end, float fHalf, vec3_t push, vec3_t *hitDirs, int *numHits)
+{
+    vec3_t  mins, maxs, dir;
+    trace_t trace;
+    float   fLen, fPen, fAlready;
+
+    VectorSubtract(end, start, dir);
+    dir[2] = 0;
+    fLen   = VectorNormalize(dir);
+    if (fLen < 1.0f) {
+        return;
+    }
+
+    VectorSet(mins, -fHalf, -fHalf, -fHalf);
+    VectorSet(maxs, fHalf, fHalf, fHalf);
+
+    pm->trace(&trace, start, mins, maxs, end, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
+    if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f) {
+        return;
+    }
+
+    fPen = fLen * (1.0f - trace.fraction);
+
+    // keep the deepest push per direction, don't stack overlapping probes
+    fAlready = -DotProduct(push, dir);
+    if (fAlready < 0) {
+        fAlready = 0;
+    }
+    if (fPen > fAlready) {
+        VectorMA(push, -(fPen - fAlready), dir, push);
+    }
+
+    if (*numHits < 16) {
+        VectorCopy(dir, hitDirs[*numHits]);
+        (*numHits)++;
+    }
+}
+
+/*
+================
 PM_BodyWallStop
 
 Community patch: the game collides with a box that's the same width in
-every pose, but crouched the model folds forward: the head and front reach
-past the front of the box and the back/backpack past the back. Probe all
-the way around at torso and head height where the crouched body really
-reaches, and if a probe is inside solid, push the player out by that much
-and stop moving into it. Shared code: client predicts the same.
+every pose, but the model doesn't stay inside it: crouched it folds
+forward (head/front past the front of the box, back/backpack past the
+back), and aiming down bends the upper body further out. Probe where the
+body really is (the head and chest follow aim and lean), and if a part is
+inside a wall, push the player out by that much and stop moving into it.
+Shared code: client predicts the same.
 ================
 */
 static void PM_BodyWallStop(void)
 {
-    static const vec3_t probeMins = {-4, -4, -6};
-    static const vec3_t probeMaxs = {4, 4, 6};
-    // yaw-local direction (forward, left), height (0 = torso, 1 = head),
-    // and reach as a fraction of g_body_wallstop
-    static const float probes[][4] = {
-        // torso: folds forward, back/backpack sticks out behind
-        {-1.0f,    0.0f,     0, 1.00f},
-        {-0.7071f, 0.7071f,  0, 0.90f},
-        {-0.7071f, -0.7071f, 0, 0.90f},
-        {0.0f,     1.0f,     0, 0.85f},
-        {0.0f,     -1.0f,    0, 0.85f},
-        {0.7071f,  0.7071f,  0, 0.85f},
-        {0.7071f,  -0.7071f, 0, 0.85f},
-        {1.0f,     0.0f,     0, 0.90f},
-        // head: well in front of the box when crouched
-        {1.0f,     0.0f,     1, 1.05f},
-        {0.7071f,  0.7071f,  1, 0.95f},
-        {0.7071f,  -0.7071f, 1, 0.95f},
-        {0.0f,     1.0f,     1, 0.80f},
-        {0.0f,     -1.0f,    1, 0.80f},
-        {-1.0f,    0.0f,     1, 0.75f},
+    // crouched torso ring: yaw-local direction (forward, left), reach as a fraction of g_body_wallstop
+    static const float ring[8][3] = {
+        {-1.0f,    0.0f,     1.00f},
+        {-0.7071f, 0.7071f,  0.90f},
+        {-0.7071f, -0.7071f, 0.90f},
+        {0.0f,     1.0f,     0.85f},
+        {0.0f,     -1.0f,    0.85f},
+        {0.7071f,  0.7071f,  0.85f},
+        {0.7071f,  -0.7071f, 0.85f},
+        {1.0f,     0.0f,     0.90f},
     };
     vec3_t  flatAng, fwd, left, up;
-    vec3_t  center[2], dir, end, push, dest;
+    vec3_t  head, chest, start, end, dir, push, dest;
     vec3_t  hitDirs[16];
     trace_t trace;
     float   fReach = pm->bodyWallStop;
+    float   fTorsoZ;
+    qboolean bCrouched;
     int     i, j, numHits = 0;
 
-    // crouched only, on our feet
-    if (pm->ps->pm_type != PM_NORMAL || pm->maxs[2] > 60.0f || pm->maxs[2] < 30.0f) {
+    if (pm->ps->pm_type != PM_NORMAL || pm->maxs[2] < 30.0f) {
         return;
     }
     if (fReach > 32.0f) {
         fReach = 32.0f;
     }
-    if (fReach <= pm->maxs[0]) {
-        // nothing reaches past the normal box
-        return;
-    }
+
+    bCrouched = pm->maxs[2] <= 60.0f;
+    fTorsoZ   = bCrouched ? 24.0f : 50.0f;
 
     VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
     AngleVectorsLeft(flatAng, fwd, left, up);
 
-    VectorCopy(pm->ps->origin, center[0]);
-    center[0][2] += 24.0f;
-    VectorCopy(pm->ps->origin, center[1]);
-    center[1][2] += pm->ps->viewheight - 6.0f;
-    if (center[1][2] < center[0][2]) {
-        center[1][2] = center[0][2];
-    }
-
     VectorClear(push);
 
-    for (i = 0; i < (int)(sizeof(probes) / sizeof(probes[0])); i++) {
-        const float *c     = center[(int)probes[i][2]];
-        float        fDist = fReach * probes[i][3];
-        float        fPen;
+    //
+    // head and chest: follow aim pitch, lean and crouch
+    //
+    PM_BodyWallHeadPoint(fwd, left, up, head);
 
-        if (fDist <= pm->maxs[0]) {
-            continue;
-        }
+    VectorSet(start, pm->ps->origin[0], pm->ps->origin[1], head[2]);
+    PM_BodyWallProbe(start, head, 5.0f, push, hitDirs, &numHits);
 
-        VectorScale(fwd, probes[i][0], dir);
-        VectorMA(dir, probes[i][1], left, dir);
-        // the probe box's own half-width counts toward the reach
-        fDist -= probeMaxs[0];
-        VectorMA(c, fDist, dir, end);
+    // chest: between the torso center and the head
+    VectorSet(start, pm->ps->origin[0], pm->ps->origin[1], pm->ps->origin[2] + fTorsoZ);
+    VectorSubtract(head, start, dir);
+    VectorMA(start, 0.55f, dir, chest);
+    VectorSet(start, pm->ps->origin[0], pm->ps->origin[1], chest[2]);
+    PM_BodyWallProbe(start, chest, 6.0f, push, hitDirs, &numHits);
 
-        pm->trace(&trace, c, probeMins, probeMaxs, end, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
-        if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f) {
-            continue;
-        }
+    //
+    // crouched: back/backpack and sides stick out of the box too
+    //
+    if (bCrouched && fReach > pm->maxs[0]) {
+        VectorSet(start, pm->ps->origin[0], pm->ps->origin[1], pm->ps->origin[2] + fTorsoZ);
+        for (i = 0; i < 8; i++) {
+            float fDist = fReach * ring[i][2];
 
-        fPen = fDist * (1.0f - trace.fraction);
-
-        // keep the deepest push per side, don't stack overlapping probes
-        if (DotProduct(push, dir) > -fPen) {
-            float fAlready = -DotProduct(push, dir);
-            if (fAlready < 0) {
-                fAlready = 0;
+            if (fDist <= pm->maxs[0]) {
+                continue;
             }
-            VectorMA(push, -(fPen - fAlready), dir, push);
-        }
-
-        if (numHits < 16) {
-            VectorCopy(dir, hitDirs[numHits]);
-            numHits++;
+            VectorScale(fwd, ring[i][0], dir);
+            VectorMA(dir, ring[i][1], left, dir);
+            // the probe box's own half-width counts toward the reach
+            VectorMA(start, fDist - 4.0f, dir, end);
+            PM_BodyWallProbe(start, end, 4.0f, push, hitDirs, &numHits);
         }
     }
 
@@ -1396,6 +1470,7 @@ static void PM_BodyWallStop(void)
         }
     }
 
+    push[2] = 0;
     if (VectorLengthSquared(push) < 0.01f) {
         return;
     }
