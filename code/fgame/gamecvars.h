@@ -160,6 +160,7 @@ extern cvar_t *g_nade_unstick;
 extern cvar_t *g_nade_ignoretriggers;
 extern cvar_t *g_nade_debug;
 extern cvar_t *g_lean_wallstop;
+extern cvar_t *g_body_wallstop;
 extern cvar_t *g_healthdrop;
 extern cvar_t *g_healrate;
 

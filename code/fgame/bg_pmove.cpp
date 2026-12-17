@@ -1285,6 +1285,96 @@ PmoveSingle
 
 /*
 ================
+PM_BodyWallStop
+
+Community patch: the game collides with a box that's the same width in
+every pose, but crouched the model folds forward and the back/backpack and
+sides reach outside that box, so backing into cover put them through the
+wall. Probe where the crouched body really reaches (behind and to the
+sides), and if a probe is inside solid, push the player out by that much
+and stop moving into it. Shared code: client predicts the same.
+================
+*/
+static void PM_BodyWallStop(void)
+{
+    static const vec3_t probeMins = {-4, -4, -8};
+    static const vec3_t probeMaxs = {4, 4, 8};
+    // yaw-local directions (forward, left) and reach as a fraction of the back reach
+    static const float probes[5][3] = {
+        {-1.0f,    0.0f,    1.0f },
+        {-0.7071f, 0.7071f, 0.9f },
+        {-0.7071f, -0.7071f, 0.9f },
+        {0.0f,     1.0f,    0.82f},
+        {0.0f,     -1.0f,   0.82f},
+    };
+    vec3_t  flatAng, fwd, left, up;
+    vec3_t  center, dir, end, push, dest;
+    trace_t trace;
+    float   fReach = pm->bodyWallStop;
+    int     i;
+
+    // crouched only, on our feet
+    if (pm->ps->pm_type != PM_NORMAL || pm->maxs[2] > 60.0f || pm->maxs[2] < 30.0f) {
+        return;
+    }
+    if (fReach > 32.0f) {
+        fReach = 32.0f;
+    }
+    if (fReach <= pm->maxs[0]) {
+        // nothing reaches past the normal box
+        return;
+    }
+
+    VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
+    AngleVectorsLeft(flatAng, fwd, left, up);
+
+    VectorCopy(pm->ps->origin, center);
+    center[2] += 24.0f;
+
+    VectorClear(push);
+
+    for (i = 0; i < 5; i++) {
+        float fDist = fReach * probes[i][2];
+        float fPen, fInto;
+
+        if (fDist <= pm->maxs[0]) {
+            continue;
+        }
+
+        VectorScale(fwd, probes[i][0], dir);
+        VectorMA(dir, probes[i][1], left, dir);
+        // the probe box's own half-width counts toward the reach
+        fDist -= probeMaxs[0];
+        VectorMA(center, fDist, dir, end);
+
+        pm->trace(&trace, center, probeMins, probeMaxs, end, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
+        if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f) {
+            continue;
+        }
+
+        fPen = fDist * (1.0f - trace.fraction);
+        VectorMA(push, -fPen, dir, push);
+
+        // stop moving into it
+        fInto = DotProduct(pm->ps->velocity, dir);
+        if (fInto > 0) {
+            VectorMA(pm->ps->velocity, -fInto, dir, pm->ps->velocity);
+        }
+    }
+
+    if (VectorLengthSquared(push) < 0.01f) {
+        return;
+    }
+
+    VectorAdd(pm->ps->origin, push, dest);
+    pm->trace(&trace, pm->ps->origin, pm->mins, pm->maxs, dest, pm->ps->clientNum, pm->tracemask, qtrue, qfalse);
+    if (!trace.startsolid && !trace.allsolid) {
+        VectorCopy(trace.endpos, pm->ps->origin);
+    }
+}
+
+/*
+================
 PM_LeanWallStop
 
 Community patch: leaning used to ignore walls, so the upper body rotated
@@ -1578,6 +1668,10 @@ void PmoveSingle(pmove_t *pmove)
     } else {
         // airborne
         PM_AirMove();
+    }
+
+    if (pm->bodyWallStop > 0) {
+        PM_BodyWallStop();
     }
 
     walking = pml.walking;

@@ -155,6 +155,7 @@ cvar_t *g_nade_unstick;
 cvar_t *g_nade_ignoretriggers;
 cvar_t *g_nade_debug;
 cvar_t *g_lean_wallstop;
+cvar_t *g_body_wallstop;
 cvar_t *g_healthdrop;
 cvar_t *g_healrate;
 
@@ -519,6 +520,10 @@ void CVAR_Init(void)
     // Community patch: leaning stops where the head/shoulder meets a wall
     //  (serverinfo, so patched clients predict the same thing)
     g_lean_wallstop = gi.Cvar_Get("g_lean_wallstop", "1", CVAR_SERVERINFO);
+    // Community patch: keep the crouched body out of walls.
+    //  0 = off, otherwise how far (units) the crouched body reaches behind
+    //  the player (the normal box is 15). Serverinfo so clients predict it.
+    g_body_wallstop = gi.Cvar_Get("g_body_wallstop", "22", CVAR_SERVERINFO);
     g_healthdrop = gi.Cvar_Get("g_healthdrop", "1", 0);
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         g_healrate = gi.Cvar_Get("g_healrate", "10", 0);

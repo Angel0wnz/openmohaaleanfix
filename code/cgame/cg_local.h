@@ -399,6 +399,7 @@ extern "C" {
         float      fEyeHeadUp;     // community patch: g_eyeofs_headup from serverinfo
         float      fEyeHeadSide;   // community patch: g_eyeofs_headside from serverinfo
         int        iLeanWallStop;  // community patch: g_lean_wallstop from serverinfo
+        float      fBodyWallStop;  // community patch: g_body_wallstop from serverinfo
         int        teamflags;
         int        fraglimit;
         int        timelimit;

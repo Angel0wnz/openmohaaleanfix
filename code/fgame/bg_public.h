@@ -338,6 +338,10 @@ movement on the server game.
 
         // Community patch: stop leaning where the head/shoulder meets a wall
         qboolean leanWallStop;
+
+        // Community patch: keep the crouched body (back/sides) out of walls
+        //  0 = off, otherwise how far behind the player the body reaches
+        float bodyWallStop;
     } pmove_t;
 
     // if a full pmove isn't done on the client, you can just update the angles

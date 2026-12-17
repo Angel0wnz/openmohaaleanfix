@@ -3733,6 +3733,7 @@ void Player::SetMoveInfo(pmove_t *pm, usercmd_t *ucmd)
 
     // Community patch: lean wall stop
     pm->leanWallStop = (g_gametype->integer != GT_SINGLE_PLAYER && g_lean_wallstop && g_lean_wallstop->integer) ? qtrue : qfalse;
+    pm->bodyWallStop = (g_gametype->integer != GT_SINGLE_PLAYER && g_body_wallstop) ? g_body_wallstop->value : 0;
 
     // Added in OPM
     //  Initialize the ground entity
