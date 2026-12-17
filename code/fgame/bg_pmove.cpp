@@ -1288,30 +1288,43 @@ PmoveSingle
 PM_BodyWallStop
 
 Community patch: the game collides with a box that's the same width in
-every pose, but crouched the model folds forward and the back/backpack and
-sides reach outside that box, so backing into cover put them through the
-wall. Probe where the crouched body really reaches (behind and to the
-sides), and if a probe is inside solid, push the player out by that much
+every pose, but crouched the model folds forward: the head and front reach
+past the front of the box and the back/backpack past the back. Probe all
+the way around at torso and head height where the crouched body really
+reaches, and if a probe is inside solid, push the player out by that much
 and stop moving into it. Shared code: client predicts the same.
 ================
 */
 static void PM_BodyWallStop(void)
 {
-    static const vec3_t probeMins = {-4, -4, -8};
-    static const vec3_t probeMaxs = {4, 4, 8};
-    // yaw-local directions (forward, left) and reach as a fraction of the back reach
-    static const float probes[5][3] = {
-        {-1.0f,    0.0f,    1.0f },
-        {-0.7071f, 0.7071f, 0.9f },
-        {-0.7071f, -0.7071f, 0.9f },
-        {0.0f,     1.0f,    0.82f},
-        {0.0f,     -1.0f,   0.82f},
+    static const vec3_t probeMins = {-4, -4, -6};
+    static const vec3_t probeMaxs = {4, 4, 6};
+    // yaw-local direction (forward, left), height (0 = torso, 1 = head),
+    // and reach as a fraction of g_body_wallstop
+    static const float probes[][4] = {
+        // torso: folds forward, back/backpack sticks out behind
+        {-1.0f,    0.0f,     0, 1.00f},
+        {-0.7071f, 0.7071f,  0, 0.90f},
+        {-0.7071f, -0.7071f, 0, 0.90f},
+        {0.0f,     1.0f,     0, 0.85f},
+        {0.0f,     -1.0f,    0, 0.85f},
+        {0.7071f,  0.7071f,  0, 0.85f},
+        {0.7071f,  -0.7071f, 0, 0.85f},
+        {1.0f,     0.0f,     0, 0.90f},
+        // head: well in front of the box when crouched
+        {1.0f,     0.0f,     1, 1.05f},
+        {0.7071f,  0.7071f,  1, 0.95f},
+        {0.7071f,  -0.7071f, 1, 0.95f},
+        {0.0f,     1.0f,     1, 0.80f},
+        {0.0f,     -1.0f,    1, 0.80f},
+        {-1.0f,    0.0f,     1, 0.75f},
     };
     vec3_t  flatAng, fwd, left, up;
-    vec3_t  center, dir, end, push, dest;
+    vec3_t  center[2], dir, end, push, dest;
+    vec3_t  hitDirs[16];
     trace_t trace;
     float   fReach = pm->bodyWallStop;
-    int     i;
+    int     i, j, numHits = 0;
 
     // crouched only, on our feet
     if (pm->ps->pm_type != PM_NORMAL || pm->maxs[2] > 60.0f || pm->maxs[2] < 30.0f) {
@@ -1328,14 +1341,20 @@ static void PM_BodyWallStop(void)
     VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
     AngleVectorsLeft(flatAng, fwd, left, up);
 
-    VectorCopy(pm->ps->origin, center);
-    center[2] += 24.0f;
+    VectorCopy(pm->ps->origin, center[0]);
+    center[0][2] += 24.0f;
+    VectorCopy(pm->ps->origin, center[1]);
+    center[1][2] += pm->ps->viewheight - 6.0f;
+    if (center[1][2] < center[0][2]) {
+        center[1][2] = center[0][2];
+    }
 
     VectorClear(push);
 
-    for (i = 0; i < 5; i++) {
-        float fDist = fReach * probes[i][2];
-        float fPen, fInto;
+    for (i = 0; i < (int)(sizeof(probes) / sizeof(probes[0])); i++) {
+        const float *c     = center[(int)probes[i][2]];
+        float        fDist = fReach * probes[i][3];
+        float        fPen;
 
         if (fDist <= pm->maxs[0]) {
             continue;
@@ -1345,20 +1364,35 @@ static void PM_BodyWallStop(void)
         VectorMA(dir, probes[i][1], left, dir);
         // the probe box's own half-width counts toward the reach
         fDist -= probeMaxs[0];
-        VectorMA(center, fDist, dir, end);
+        VectorMA(c, fDist, dir, end);
 
-        pm->trace(&trace, center, probeMins, probeMaxs, end, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
+        pm->trace(&trace, c, probeMins, probeMaxs, end, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
         if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f) {
             continue;
         }
 
         fPen = fDist * (1.0f - trace.fraction);
-        VectorMA(push, -fPen, dir, push);
 
-        // stop moving into it
-        fInto = DotProduct(pm->ps->velocity, dir);
+        // keep the deepest push per side, don't stack overlapping probes
+        if (DotProduct(push, dir) > -fPen) {
+            float fAlready = -DotProduct(push, dir);
+            if (fAlready < 0) {
+                fAlready = 0;
+            }
+            VectorMA(push, -(fPen - fAlready), dir, push);
+        }
+
+        if (numHits < 16) {
+            VectorCopy(dir, hitDirs[numHits]);
+            numHits++;
+        }
+    }
+
+    // stop moving into what we touched
+    for (j = 0; j < numHits; j++) {
+        float fInto = DotProduct(pm->ps->velocity, hitDirs[j]);
         if (fInto > 0) {
-            VectorMA(pm->ps->velocity, -fInto, dir, pm->ps->velocity);
+            VectorMA(pm->ps->velocity, -fInto, hitDirs[j], pm->ps->velocity);
         }
     }
 
