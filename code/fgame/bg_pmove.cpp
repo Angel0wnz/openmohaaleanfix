@@ -1302,8 +1302,8 @@ Releasing lean straightens normally. Shared code: client predicts the same.
 
 static void PM_LeanWallStop(void)
 {
-    static const vec3_t boxMins = {-6, -6, -6};
-    static const vec3_t boxMaxs = {6, 6, 6};
+    static const vec3_t boxMins = {-5, -5, -5};
+    static const vec3_t boxMaxs = {5, 5, 5};
     vec3_t              flatAng, fwd, right, up;
     vec3_t              pivot, delta, rotated, from, to;
     trace_t             trace;
@@ -1324,7 +1324,7 @@ static void PM_LeanWallStop(void)
     fHeights[0] = 28.7f;
     fSide[0]    = 0;
     fHeights[1] = 12.0f;
-    fSide[1]    = (fWanted > 0) ? 8.0f : -8.0f;
+    fSide[1]    = (fWanted > 0) ? 4.0f : -4.0f;
 
     for (i = 0; i < 2; i++) {
         float fPrevAngle = 0;
@@ -1375,6 +1375,29 @@ static void PM_LeanWallStop(void)
 
             VectorCopy(to, from);
             fPrevAngle = fAngle;
+        }
+    }
+
+    //
+    // Always allow the lean that keeps the head inside the player's own
+    // collision box (~20 degrees): that box already stops at walls, so this
+    // much lean can never poke through, even standing flush against cover.
+    //
+    {
+        float fHalfWidth = pm->maxs[0] < pm->maxs[1] ? pm->maxs[0] : pm->maxs[1];
+        float fRatio     = (fHalfWidth - boxMaxs[0]) / 28.7f;
+        float fSafe;
+
+        if (fRatio < 0) {
+            fRatio = 0;
+        } else if (fRatio > 1) {
+            fRatio = 1;
+        }
+        fSafe = RAD2DEG(asin(fRatio));
+
+        if (fabs(fAllowed) < fSafe) {
+            float fMag = fabs(fWanted) < fSafe ? fabs(fWanted) : fSafe;
+            fAllowed   = (fWanted > 0) ? fMag : -fMag;
         }
     }
 
