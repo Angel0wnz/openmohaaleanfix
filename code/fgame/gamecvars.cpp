@@ -520,10 +520,12 @@ void CVAR_Init(void)
     // Community patch: leaning stops where the head/shoulder meets a wall
     //  (serverinfo, so patched clients predict the same thing)
     g_lean_wallstop = gi.Cvar_Get("g_lean_wallstop", "1", CVAR_SERVERINFO);
-    // Community patch: keep the crouched body out of walls.
-    //  0 = off, otherwise how far (units) the crouched body reaches behind
-    //  the player (the normal box is 15). Serverinfo so clients predict it.
-    g_body_wallstop = gi.Cvar_Get("g_body_wallstop", "22", CVAR_SERVERINFO);
+    // Community patch: keep the body out of walls.
+    //  0 = off. Any other value turns on the head/chest checks (they follow
+    //  aim, lean and crouch). Values above 15 (the normal box) also check how
+    //  far the crouched back/sides reach. 10 = head/chest only (tested best).
+    //  Serverinfo so clients predict it.
+    g_body_wallstop = gi.Cvar_Get("g_body_wallstop", "10", CVAR_SERVERINFO);
     g_healthdrop = gi.Cvar_Get("g_healthdrop", "1", 0);
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         g_healrate = gi.Cvar_Get("g_healrate", "10", 0);
