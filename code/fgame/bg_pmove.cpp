@@ -1484,6 +1484,45 @@ static void PM_BodyWallStop(void)
 
 /*
 ================
+PM_LeanCameraBlocked
+
+Community patch: run the same wall check the first-person camera runs
+(cg_view.c): straight down from the eye to the camera height, then
+straight sideways out to the camera, with a box a bit bigger than the
+camera's (6) and the same walls (MASK_PLAYERSOLID). If this is blocked,
+the camera would get snapped back off the wall at this lean (a hitch).
+================
+*/
+static qboolean PM_LeanCameraBlocked(const vec3_t pivot, const vec3_t fwd, float fAngle)
+{
+    static const vec3_t camMins = {-6.5f, -6.5f, -6.5f};
+    static const vec3_t camMaxs = {6.5f, 6.5f, 6.5f};
+    vec3_t              delta, rotated, cam, start, end;
+    trace_t             trace;
+
+    VectorSet(delta, 0, 0, 28.7f);
+    RotatePointAroundVector(rotated, fwd, delta, fAngle);
+    VectorAdd(pivot, rotated, cam);
+
+    VectorCopy(pm->ps->origin, start);
+    start[2] += pm->ps->viewheight;
+    VectorSet(end, pm->ps->origin[0], pm->ps->origin[1], cam[2]);
+
+    pm->trace(&trace, start, camMins, camMaxs, end, pm->ps->clientNum, MASK_PLAYERSOLID, qfalse, qfalse);
+    if (trace.startsolid || trace.allsolid) {
+        // already boxed in at the eye; nothing a lean cap can fix
+        return qfalse;
+    }
+
+    VectorCopy(trace.endpos, start);
+    VectorSet(end, cam[0], cam[1], start[2]);
+    pm->trace(&trace, start, camMins, camMaxs, end, pm->ps->clientNum, MASK_PLAYERSOLID, qfalse, qfalse);
+
+    return trace.fraction < 1.0f ? qtrue : qfalse;
+}
+
+/*
+================
 PM_LeanWallStop
 
 Community patch: leaning used to ignore walls, so the upper body rotated
@@ -1592,6 +1631,30 @@ static void PM_LeanWallStop(void)
 
             VectorCopy(to, from);
             fPrevAngle = fAngle;
+        }
+    }
+
+    //
+    // Community patch: also stop before the first-person camera's own wall
+    // check would kick in (it goes straight down then straight sideways, so
+    // sloped walls and clip brushes can catch it before the curve does).
+    //
+    if (!PM_LeanCameraBlocked(pivot, fwd, 0) && fabs(fAllowed) > 0) {
+        float fLow = 0, fHigh = fAllowed;
+
+        if (PM_LeanCameraBlocked(pivot, fwd, fHigh)) {
+            int k;
+
+            // find the edge between clear (fLow) and blocked (fHigh)
+            for (k = 0; k < 6; k++) {
+                float fMid = (fLow + fHigh) * 0.5f;
+                if (PM_LeanCameraBlocked(pivot, fwd, fMid)) {
+                    fHigh = fMid;
+                } else {
+                    fLow = fMid;
+                }
+            }
+            fAllowed = fLow;
         }
     }
 
