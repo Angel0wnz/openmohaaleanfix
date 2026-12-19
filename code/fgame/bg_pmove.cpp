@@ -1340,11 +1340,6 @@ horizontal push needed to get that body part back out, and remember the
 direction so movement into it can be stopped.
 ================
 */
-// Community patch: while leaning, walls on the lean side are left to the
-// lean wall stop (the body check would otherwise push the player away)
-static qboolean s_bBodyWallLeaning;
-static vec3_t   s_vBodyWallLeanSide;
-
 static void PM_BodyWallProbe(const vec3_t start, const vec3_t end, float fHalf, vec3_t push, vec3_t *hitDirs, int *numHits)
 {
     vec3_t  mins, maxs, dir;
@@ -1386,11 +1381,6 @@ static void PM_BodyWallProbe(const vec3_t start, const vec3_t end, float fHalf, 
 
         fAcross = -DotProduct(dir, normal);
         if (fAcross <= 0) {
-            return;
-        }
-
-        // a wall on the side we're leaning toward: the lean stop handles it
-        if (s_bBodyWallLeaning && DotProduct(normal, s_vBodyWallLeanSide) < -0.5f) {
             return;
         }
         fPen *= fAcross;
@@ -1459,10 +1449,6 @@ static void PM_BodyWallStop(void)
 
     VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
     AngleVectorsLeft(flatAng, fwd, left, up);
-
-    // which side we're leaning toward (positive lean = right)
-    s_bBodyWallLeaning = fabs(pm->ps->fLeanAngle) > 1.0f ? qtrue : qfalse;
-    VectorScale(left, pm->ps->fLeanAngle > 0 ? -1.0f : 1.0f, s_vBodyWallLeanSide);
 
     VectorClear(push);
 
