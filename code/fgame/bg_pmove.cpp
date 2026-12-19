@@ -1293,7 +1293,7 @@ the head offsets measured in game for the lean fix (BG_EyeCameraRestOffset
 and BG_EyeCameraPoseOffset).
 ================
 */
-static void PM_BodyWallHeadPoint(const vec3_t fwd, const vec3_t left, const vec3_t up, vec3_t out)
+static void PM_BodyWallHeadPointLean(const vec3_t fwd, const vec3_t left, const vec3_t up, float fLean, vec3_t out)
 {
     vec3_t vEye, vStart, vDelta, vEnd, vPivotAng, vF, vL, vRest, vPose;
     float  fViewHeight = pm->ps->viewheight;
@@ -1311,23 +1311,28 @@ static void PM_BodyWallHeadPoint(const vec3_t fwd, const vec3_t left, const vec3
     VectorAdd(vStart, vEnd, vEye);
 
     // lean pivot
-    if (pm->ps->fLeanAngle) {
+    if (fLean) {
         VectorCopy(vEye, vStart);
         vStart[2] -= 28.7f;
         VectorSubtract(vEye, vStart, vDelta);
-        RotatePointAroundVector(vEnd, vF, vDelta, pm->ps->fLeanAngle);
+        RotatePointAroundVector(vEnd, vF, vDelta, fLean);
         VectorAdd(vStart, vEnd, vEye);
     }
 
     // measured head-minus-camera (rest + pose), in yaw space
     BG_EyeCameraRestOffset(fViewHeight, vRest);
-    BG_EyeCameraPoseOffset(fViewHeight, fPitch, pm->ps->fLeanAngle, vPose);
+    BG_EyeCameraPoseOffset(fViewHeight, fPitch, fLean, vPose);
     VectorAdd(vRest, vPose, vRest);
 
     VectorAdd(pm->ps->origin, vEye, out);
     VectorMA(out, vRest[0], fwd, out);
     VectorMA(out, vRest[1], left, out);
     VectorMA(out, vRest[2], up, out);
+}
+
+static void PM_BodyWallHeadPoint(const vec3_t fwd, const vec3_t left, const vec3_t up, vec3_t out)
+{
+    PM_BodyWallHeadPointLean(fwd, left, up, pm->ps->fLeanAngle, out);
 }
 
 /*
@@ -1520,6 +1525,36 @@ static void PM_BodyWallStop(void)
     }
 }
 
+static void PM_BodyWallHeadPointLean(const vec3_t fwd, const vec3_t left, const vec3_t up, float fLean, vec3_t out);
+
+/*
+================
+PM_LeanHeadBlocked
+
+Community patch: would the model's real head (measured offsets; crouched it
+sits ~11 units right of the camera) be inside a wall at this lean angle?
+Swept from the player's own column at head height, like the body check.
+================
+*/
+static qboolean PM_LeanHeadBlocked(float fAngle)
+{
+    static const vec3_t headMins = {-5, -5, -5};
+    static const vec3_t headMaxs = {5, 5, 5};
+    vec3_t              flatAng, fwd, left, up, head, start;
+    trace_t             trace;
+
+    VectorSet(flatAng, 0, pm->ps->viewangles[YAW], 0);
+    AngleVectorsLeft(flatAng, fwd, left, up);
+    PM_BodyWallHeadPointLean(fwd, left, up, fAngle, head);
+
+    VectorSet(start, pm->ps->origin[0], pm->ps->origin[1], head[2]);
+    pm->trace(&trace, start, headMins, headMaxs, head, pm->ps->clientNum, CONTENTS_SOLID, qtrue, qfalse);
+    if (trace.startsolid || trace.allsolid) {
+        return qfalse;
+    }
+    return trace.fraction < 1.0f ? qtrue : qfalse;
+}
+
 /*
 ================
 PM_LeanCameraBlocked
@@ -1697,6 +1732,28 @@ static void PM_LeanWallStop(void)
     }
 
     //
+    // Community patch: and before the model's real head would go into the
+    // wall (it isn't where the camera is, especially crouched)
+    //
+    if (pm->bodyWallStop > 0 && !PM_LeanHeadBlocked(0) && fabs(fAllowed) > 0) {
+        float fLow = 0, fHigh = fAllowed;
+
+        if (PM_LeanHeadBlocked(fHigh)) {
+            int k;
+
+            for (k = 0; k < 6; k++) {
+                float fMid = (fLow + fHigh) * 0.5f;
+                if (PM_LeanHeadBlocked(fMid)) {
+                    fHigh = fMid;
+                } else {
+                    fLow = fMid;
+                }
+            }
+            fAllowed = fLow;
+        }
+    }
+
+    //
     // Always allow the lean that keeps the head inside the player's own
     // collision box (~20 degrees): that box already stops at walls, so this
     // much lean can never poke through, even standing flush against cover.
@@ -1714,8 +1771,13 @@ static void PM_LeanWallStop(void)
         fSafe = RAD2DEG(asin(fRatio));
 
         if (fabs(fAllowed) < fSafe) {
-            float fMag = fabs(fWanted) < fSafe ? fabs(fWanted) : fSafe;
-            fAllowed   = (fWanted > 0) ? fMag : -fMag;
+            float fMag   = fabs(fWanted) < fSafe ? fabs(fWanted) : fSafe;
+            float fFloor = (fWanted > 0) ? fMag : -fMag;
+
+            // not if the model's real head would end up in the wall
+            if (!(pm->bodyWallStop > 0 && PM_LeanHeadBlocked(fFloor))) {
+                fAllowed = fFloor;
+            }
         }
     }
 
