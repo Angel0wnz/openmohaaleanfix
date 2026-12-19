@@ -1363,18 +1363,42 @@ static void PM_BodyWallProbe(const vec3_t start, const vec3_t end, float fHalf, 
 
     fPen = fLen * (1.0f - trace.fraction);
 
-    // keep the deepest push per direction, don't stack overlapping probes
-    fAlready = -DotProduct(push, dir);
-    if (fAlready < 0) {
-        fAlready = 0;
-    }
-    if (fPen > fAlready) {
-        VectorMA(push, -(fPen - fAlready), dir, push);
-    }
+    //
+    // Push straight out from the wall's surface, never along it: a probe
+    // pointing diagonally into a wall would otherwise shove the player
+    // sideways along the wall every frame (a fast slide when strafing into
+    // it). Only the part of the overlap that's across the wall counts.
+    //
+    {
+        vec3_t normal;
+        float  fAcross;
 
-    if (*numHits < 16) {
-        VectorCopy(dir, hitDirs[*numHits]);
-        (*numHits)++;
+        VectorSet(normal, trace.plane.normal[0], trace.plane.normal[1], 0);
+        if (VectorNormalize(normal) < 0.1f) {
+            // floor/ceiling-like surface: nothing to push sideways from
+            return;
+        }
+
+        fAcross = -DotProduct(dir, normal);
+        if (fAcross <= 0) {
+            return;
+        }
+        fPen *= fAcross;
+
+        // keep the deepest push per wall, don't stack overlapping probes
+        fAlready = DotProduct(push, normal);
+        if (fAlready < 0) {
+            fAlready = 0;
+        }
+        if (fPen > fAlready) {
+            VectorMA(push, fPen - fAlready, normal, push);
+        }
+
+        if (*numHits < 16) {
+            // direction into the wall, for stopping movement into it
+            VectorNegate(normal, hitDirs[*numHits]);
+            (*numHits)++;
+        }
     }
 }
 
