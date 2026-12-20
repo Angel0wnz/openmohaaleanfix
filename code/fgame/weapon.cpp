@@ -1913,7 +1913,35 @@ void Weapon::Shoot(Event *ev)
                         if (m_iZoom) {
                             if (player->IsSubclassOfPlayer() && player->IsZoomed()) {
                                 vSpread *= 1.0f + fSpreadFactor * (m_fZoomSpreadMult - 1.0f);
+                            } else if (g_sniper_hipspread && g_sniper_hipspread->value != 1.0f) {
+                                // community patch: unscoped shots from a scoped weapon
+                                vSpread *= g_sniper_hipspread->value < 0 ? 0 : g_sniper_hipspread->value;
                             }
+                        }
+
+                        // community patch debug: how far the shot's direction is from the crosshair's
+                        if (g_eyeofs_debug && g_eyeofs_debug->integer && player->IsSubclassOfPlayer()) {
+                            Vector vViewFwd, vYawFwd, vYawLeft, vOff;
+                            float  fDot;
+
+                            AngleVectors(player->m_vViewAng, vViewFwd, NULL, NULL);
+                            fDot = DotProduct(vViewFwd, Vector(forward));
+                            if (fDot > 1.0f) {
+                                fDot = 1.0f;
+                            }
+                            AngleVectorsLeft(Vector(0, player->m_vViewAng[YAW], 0), vYawFwd, vYawLeft, NULL);
+                            vOff = Vector(pos) - (player->m_bEyeCameraValid ? player->m_vEyeCameraPos : player->m_vViewPos);
+                            gi.Printf(
+                                "AIMDBG lean %.0f %s | dir off crosshair %.2f deg | start vs camera f %.1f l %.1f u %.1f | spread %.0f %.0f\n",
+                                player->client->ps.fLeanAngle,
+                                player->IsZoomed() ? "scoped" : "unscoped",
+                                RAD2DEG(acos(fDot)),
+                                DotProduct(vOff, vYawFwd),
+                                DotProduct(vOff, vYawLeft),
+                                vOff[2],
+                                vSpread[0],
+                                vSpread[1]
+                            );
                         }
                     }
                 } else {

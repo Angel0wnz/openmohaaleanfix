@@ -157,6 +157,7 @@ cvar_t *g_nade_debug;
 cvar_t *g_lagcomp;
 cvar_t *g_lagcomp_max;
 cvar_t *g_lagcomp_debug;
+cvar_t *g_sniper_hipspread;
 cvar_t *g_lean_wallstop;
 cvar_t *g_body_wallstop;
 cvar_t *g_healthdrop;
@@ -523,6 +524,8 @@ void CVAR_Init(void)
     g_lagcomp             = gi.Cvar_Get("g_lagcomp", "0", CVAR_SERVERINFO);
     g_lagcomp_max         = gi.Cvar_Get("g_lagcomp_max", "200", 0); // most it rewinds, in ms
     g_lagcomp_debug       = gi.Cvar_Get("g_lagcomp_debug", "0", 0);
+    // Community patch: spread of scoped weapons (snipers) fired without the scope. 1 = normal, 0 = none
+    g_sniper_hipspread    = gi.Cvar_Get("g_sniper_hipspread", "1", 0);
 
     // Community patch: leaning stops where the head/shoulder meets a wall
     //  (serverinfo, so patched clients predict the same thing)

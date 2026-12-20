@@ -162,6 +162,7 @@ extern cvar_t *g_nade_debug;
 extern cvar_t *g_lagcomp;
 extern cvar_t *g_lagcomp_max;
 extern cvar_t *g_lagcomp_debug;
+extern cvar_t *g_sniper_hipspread;
 extern cvar_t *g_lean_wallstop;
 extern cvar_t *g_body_wallstop;
 extern cvar_t *g_healthdrop;
