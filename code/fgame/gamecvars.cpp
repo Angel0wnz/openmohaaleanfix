@@ -154,6 +154,9 @@ cvar_t *g_nade_multipoint;
 cvar_t *g_nade_unstick;
 cvar_t *g_nade_ignoretriggers;
 cvar_t *g_nade_debug;
+cvar_t *g_lagcomp;
+cvar_t *g_lagcomp_max;
+cvar_t *g_lagcomp_debug;
 cvar_t *g_lean_wallstop;
 cvar_t *g_body_wallstop;
 cvar_t *g_healthdrop;
@@ -516,6 +519,10 @@ void CVAR_Init(void)
     g_nade_unstick        = gi.Cvar_Get("g_nade_unstick", "1", 0);
     g_nade_ignoretriggers = gi.Cvar_Get("g_nade_ignoretriggers", "1", 0);
     g_nade_debug          = gi.Cvar_Get("g_nade_debug", "0", 0);
+    // Community patch: server-side lag compensation for bullets (serverinfo, so clients can tell)
+    g_lagcomp             = gi.Cvar_Get("g_lagcomp", "0", CVAR_SERVERINFO);
+    g_lagcomp_max         = gi.Cvar_Get("g_lagcomp_max", "200", 0); // most it rewinds, in ms
+    g_lagcomp_debug       = gi.Cvar_Get("g_lagcomp_debug", "0", 0);
 
     // Community patch: leaning stops where the head/shoulder meets a wall
     //  (serverinfo, so patched clients predict the same thing)

@@ -1999,6 +1999,7 @@ Player::Player()
     m_pLastSpawnpoint = NULL;
     m_iEyeDebugNextTime = 0;
     m_bEyeCameraValid   = false;
+    m_iLagCompCmdTime   = 0;
 
     voted                      = false;
     m_fInvulnerableTimeElapsed = 0;
@@ -4457,6 +4458,9 @@ void Player::ClientThink(void)
     if (current_ucmd->serverTime < level.svsTime - 1000) {
         current_ucmd->serverTime = level.svsTime - 1000;
     }
+
+    // lag compensation: the time this client was looking at when it sent the command
+    m_iLagCompCmdTime = current_ucmd->serverTime;
 
     if ((current_ucmd->serverTime - client->ps.commandTime) < 1) {
         return;

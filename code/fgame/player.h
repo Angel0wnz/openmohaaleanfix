@@ -334,6 +334,7 @@ public:
     // to aim bullets at the crosshair point when m_vViewPos was moved
     Vector m_vEyeCameraPos;
     bool   m_bEyeCameraValid;
+    int    m_iLagCompCmdTime; // community patch: server time the client was showing when it sent its last command
     Vector m_vViewAng;
     Vector mvTrail[MAX_TRAILS];
     Vector mvTrailEyes[MAX_TRAILS];

@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "smokesprite.h"
 #include "playerbot.h"
 #include "g_bot.h"
+#include "lagcomp.h"
 #include "navigation_recast_load.h"
 
 #include <tiki.h>
@@ -313,6 +314,7 @@ G_SpawnEntities
 */
 void G_SpawnEntities(char *entities, int svsTime)
 {
+    G_LagCompReset();
     level.SpawnEntities(entities, svsTime);
 }
 
@@ -614,6 +616,9 @@ void G_RunFrame(int levelTime, int frameTime)
 
         // Process any pending events that got posted during the script code
         L_ProcessPendingEvents();
+
+        // Community patch: remember player positions/poses for lag compensation
+        G_LagCompRecord();
 
         // show how many traces the game code is doing
         if (sv_traceinfo->integer) {

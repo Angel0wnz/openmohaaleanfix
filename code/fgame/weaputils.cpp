@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "decals.h"
 #include "weapon.h"
 #include "player.h"
+#include "lagcomp.h"
 #include "VehicleCollisionEntity.h"
 #include "weapturret.h"
 #include "vehicleturret.h"
@@ -2459,15 +2460,19 @@ float BulletAttack(
             while (trace.fraction < 1.0f) {
                 Vector vDeltaTrace;
 
+                // community patch: other players where the shooter saw them (g_lagcomp)
+                G_LagCompBegin(owner);
                 trace = G_Trace(
                     vTraceStart, vec_zero, vec_zero, vTraceEnd, newowner, MASK_SHOT_TRIG, false, "BulletAttack", true
                 );
+                G_LagCompEnd();
 
                 vTmpEnd = trace.endpos;
 
                 if (bThroughThing) {
                     bThroughThing = qfalse;
 
+                    G_LagCompBegin(owner);
                     tracethrough = G_Trace(
                         vTmpEnd,
                         vec_zero,
@@ -2479,6 +2484,7 @@ float BulletAttack(
                         "BulletAttack2",
                         qtrue
                     );
+                    G_LagCompEnd();
 
                     if (!(tracethrough.surfaceFlags & (SURF_FOLIAGE | SURF_GLASS | SURF_PUDDLE | SURF_PAPER))
                         && (!(tracethrough.surfaceFlags & SURF_WOOD) || !bulletthroughwood)
