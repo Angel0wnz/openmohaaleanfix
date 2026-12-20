@@ -89,10 +89,11 @@ public:
 	// Community patch: grenade sky pass
 	bool   m_bSkyPass;
 	bool   m_bSkyPassRestoreVel;
-	bool   m_bSkyPassWasBelow;
+	bool   m_bSkyPassEntered; // has been inside or above the sky since the sky hit
 	Vector m_vSkyPassVel;
 	float  m_fSkyPassZ;
 	float  m_fSkyPassStart;
+	Vector m_vSkyPassLast;    // position at the previous think, to catch real walls crossed while passing
 	// Added in 2.0
 	int m_iTeam;
 
@@ -163,6 +164,8 @@ public:
 	bool			TrySkyPass(void);
 	void			SkyPassThink(void);
 	void			EndSkyPass(void);
+	bool			SkyPassOverMap(const Vector& vPos, bool& bInOrAboveSky);
+	bool			SkyPassDropPoint(Vector& vOut);
 };
 
 inline void Projectile::SetMartyr(int entnum)

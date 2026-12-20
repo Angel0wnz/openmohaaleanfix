@@ -640,9 +640,10 @@ Projectile::Projectile()
 
     m_bSkyPass           = false;
     m_bSkyPassRestoreVel = false;
-    m_bSkyPassWasBelow   = false;
+    m_bSkyPassEntered    = false;
     m_fSkyPassZ          = 0;
     m_fSkyPassStart      = 0;
+    m_vSkyPassLast       = vec_zero;
 
     // make this shootable but non-solid on the client
     setContents(CONTENTS_SHOOTONLY);
@@ -876,6 +877,27 @@ void Projectile::Explode(Event *ev)
     if (!CheckTeams()) {
         PostEvent(EV_Remove, EV_REMOVE);
         return;
+    }
+
+    //
+    // Community patch: a grenade whose fuse runs out while it is above the
+    // sky explodes just under the sky line, inside the map, so it can be
+    // seen and heard (outside the map it was sent to nobody).
+    //
+    if (m_bSkyPass) {
+        Vector vDrop;
+
+        if (SkyPassDropPoint(vDrop)) {
+            if (g_nade_debug && g_nade_debug->integer) {
+                gi.Printf("NADEDBG fuse ran out above the sky at height %.0f, exploding at %.0f\n", origin[2], vDrop[2]);
+            }
+            setOrigin(vDrop);
+        }
+        EndSkyPass();
+    }
+
+    if (g_nade_debug && g_nade_debug->integer && (projFlags & P_BOUNCE_TOUCH)) {
+        gi.Printf("NADEDBG explode at %.0f %.0f %.0f\n", origin[0], origin[1], origin[2]);
     }
 
     if (ev->NumArgs() == 1) {
@@ -1430,10 +1452,12 @@ void Projectile::Stopped(Event *ev)
 ====================
 Community patch: grenade sky pass
 
-On many maps the sky is an invisible ceiling not far above the roofs, and a
+On many maps the sky is an invisible surface not far above the roofs, and a
 grenade touching it used to be deleted. Instead, a bouncing projectile that
-hits a sky ceiling keeps its arc (no collision) and starts colliding again
-once it falls back below the sky line, as if the sky were much higher.
+touches sky (a ceiling, a side, going up or coming down) passes through it
+as if it weren't there, and collides again once it is back in the open over
+the map. Real (non-sky) walls still stop it. Thrown off the edge of the map,
+it never comes back.
 ====================
 */
 bool Projectile::TrySkyPass(void)
@@ -1444,20 +1468,31 @@ bool Projectile::TrySkyPass(void)
     if (!(projFlags & P_BOUNCE_TOUCH)) {
         return false;
     }
+
+    if (g_nade_debug && g_nade_debug->integer) {
+        gi.Printf(
+            "NADEDBG sky hit at %.0f %.0f %.0f, surface faces %.1f %.1f %.1f, %s\n",
+            origin[0],
+            origin[1],
+            origin[2],
+            level.impact_trace.plane.normal[0],
+            level.impact_trace.plane.normal[1],
+            level.impact_trace.plane.normal[2],
+            velocity[2] > 0 ? "going up" : "coming down"
+        );
+    }
+
     if (m_bSkyPass) {
         return true;
-    }
-    // only sky ceilings, while still going up
-    if (level.impact_trace.plane.normal[2] > -0.5f || velocity[2] <= 0) {
-        return false;
     }
 
     m_bSkyPass           = true;
     m_bSkyPassRestoreVel = true;
-    m_bSkyPassWasBelow   = false;
+    m_bSkyPassEntered    = false;
     m_vSkyPassVel        = velocity;
     m_fSkyPassZ          = level.impact_trace.endpos[2];
     m_fSkyPassStart      = level.time;
+    m_vSkyPassLast       = origin;
 
     setMoveType(MOVETYPE_NOCLIP);
     // outside the map the PVS can't see it; keep sending it so it's seen coming down
@@ -1482,13 +1517,75 @@ void Projectile::EndSkyPass(void)
     }
 }
 
+/*
+====================
+SkyPassOverMap
+
+True when the projectile can be released at vPos: not inside anything, and
+the first thing straight below is real ground or a roof (not sky, not the
+void outside the map). bInOrAboveSky is set when vPos is inside a sky brush
+or above the sky.
+====================
+*/
+bool Projectile::SkyPassOverMap(const Vector& vPos, bool& bInOrAboveSky)
+{
+    trace_t trace;
+    Vector  vDown;
+
+    bInOrAboveSky = false;
+
+    trace = G_Trace(vPos, mins, maxs, vPos, this, MASK_PROJECTILE, false, "SkyPass inside");
+    if (trace.startsolid || trace.allsolid) {
+        bInOrAboveSky = true;
+        return false;
+    }
+
+    vDown    = vPos;
+    vDown[2] -= 16384.0f;
+    trace    = G_Trace(vPos, vec_zero, vec_zero, vDown, this, MASK_PROJECTILE, false, "SkyPass below");
+    if (trace.startsolid || trace.fraction >= 1.0f) {
+        return false;
+    }
+    if (trace.surfaceFlags & SURF_SKY) {
+        bInOrAboveSky = true;
+        return false;
+    }
+    return true;
+}
+
+/*
+====================
+SkyPassDropPoint
+
+A grenade whose fuse runs out while it is above the sky would explode outside
+the map, where nobody sees or hears it. Find the first open point straight
+below it, back inside the map just under the sky.
+====================
+*/
+bool Projectile::SkyPassDropPoint(Vector& vOut)
+{
+    Vector vPos = origin;
+    bool   bSky;
+    int    i;
+
+    for (i = 0; i < 2048; i++) {
+        if (SkyPassOverMap(vPos, bSky)) {
+            vOut = vPos;
+            return true;
+        }
+        vPos[2] -= 8.0f;
+    }
+    return false;
+}
+
 void Projectile::SkyPassThink(void)
 {
     trace_t trace;
     float   fCap;
+    bool    bSky;
 
     if (m_bSkyPassRestoreVel) {
-        // the bounce off the sky already flipped the velocity; undo it
+        // the bounce off the sky already changed the velocity; undo it
         velocity             = m_vSkyPassVel;
         m_bSkyPassRestoreVel = false;
     }
@@ -1504,37 +1601,47 @@ void Projectile::SkyPassThink(void)
 
     // safety: never fly around for long
     if (level.time - m_fSkyPassStart > 10.0f || origin[2] < m_fSkyPassZ - 8192.0f) {
+        if (g_nade_debug && g_nade_debug->integer) {
+            gi.Printf("NADEDBG sky pass gave up at %.0f %.0f %.0f (off the map)\n", origin[0], origin[1], origin[2]);
+        }
         PostEvent(EV_Remove, 0);
         m_bSkyPass = false;
         return;
     }
 
-    // still above the sky line, or still going up
-    if (origin[2] >= m_fSkyPassZ - 2.0f || velocity[2] > 0) {
-        return;
-    }
+    // only sky is passed through: a real wall or roof crossed since the last frame stops it there
+    trace = G_Trace(m_vSkyPassLast, mins, maxs, origin, this, MASK_PROJECTILE, false, "SkyPass move");
+    if (trace.startsolid) {
+        // started inside the sky: check the rest of the move once it's out of it
+        Vector vDir  = origin - m_vSkyPassLast;
+        float  fLen  = vDir.length();
+        float  fStep;
 
-    if (!m_bSkyPassWasBelow) {
-        Vector vProbe(origin[0], origin[1], m_fSkyPassZ - 2.0f);
-
-        m_bSkyPassWasBelow = true;
-
-        // came down over a roof? land on top of it instead of inside
-        trace = G_Trace(vProbe, mins, maxs, vProbe, this, MASK_PROJECTILE, false, "SkyPass probe");
-        if (!trace.startsolid && !trace.allsolid) {
-            trace = G_Trace(vProbe, mins, maxs, origin, this, MASK_PROJECTILE, false, "SkyPass down");
-            if (trace.fraction < 1.0f) {
-                setOrigin(trace.endpos);
+        for (fStep = 4.0f; fStep < fLen; fStep += 4.0f) {
+            trace_t t2 = G_Trace(
+                m_vSkyPassLast + vDir * (fStep / fLen), mins, maxs, origin, this, MASK_PROJECTILE, false, "SkyPass move2"
+            );
+            if (!t2.startsolid) {
+                trace = t2;
+                break;
             }
-            EndSkyPass();
-            return;
         }
     }
-
-    // otherwise wait until it's out in the open
-    trace = G_Trace(origin, mins, maxs, origin, this, MASK_PROJECTILE, false, "SkyPass clear");
-    if (!trace.startsolid && !trace.allsolid) {
+    if (!trace.startsolid && !trace.allsolid && trace.fraction < 1.0f && !(trace.surfaceFlags & SURF_SKY)) {
+        setOrigin(trace.endpos);
+        m_vSkyPassLast = origin;
         EndSkyPass();
+        return;
+    }
+    m_vSkyPassLast = origin;
+
+    // back in the open over the map: collide normally again
+    if (SkyPassOverMap(origin, bSky)) {
+        if (m_bSkyPassEntered || level.time - m_fSkyPassStart > 0.3f) {
+            EndSkyPass();
+        }
+    } else if (bSky) {
+        m_bSkyPassEntered = true;
     }
 }
 
