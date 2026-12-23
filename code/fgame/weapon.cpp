@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "entity.h"
 #include "item.h"
 #include "weapon.h"
+#include "lagcomp.h"
 #include "scriptmaster.h"
 #include "sentient.h"
 #include "misc.h"
@@ -1693,10 +1694,24 @@ void Weapon::GetMuzzlePosition(vec3_t position, vec3_t vBarrelPos, vec3_t forwar
                 trace_t aimTrace;
 
                 AngleVectors(player->m_vViewAng, vViewFwd, NULL, NULL);
-                vAimEnd  = player->m_vEyeCameraPos + vViewFwd * 8192.0f;
+                vAimEnd = player->m_vEyeCameraPos + vViewFwd * 16384.0f;
+                // Find what the crosshair is really on, the same way the bullet will:
+                // against hitboxes (not the much bigger player boxes, which made a
+                // nearby player's box pull the shot several degrees off), and with
+                // other players where this player saw them (lag compensation).
+                G_LagCompBegin(player);
                 aimTrace = G_Trace(
-                    player->m_vEyeCameraPos, vec_zero, vec_zero, vAimEnd, player, MASK_SHOT, qfalse, "Weapon::GetMuzzlePosition aim"
+                    player->m_vEyeCameraPos,
+                    vec_zero,
+                    vec_zero,
+                    vAimEnd,
+                    player,
+                    MASK_SHOT,
+                    qfalse,
+                    "Weapon::GetMuzzlePosition aim",
+                    qtrue
                 );
+                G_LagCompEnd();
 
                 if (!aimTrace.startsolid && !aimTrace.allsolid) {
                     vAimDir = Vector(aimTrace.endpos) - Vector(position);
