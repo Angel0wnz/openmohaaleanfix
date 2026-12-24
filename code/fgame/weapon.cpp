@@ -1697,12 +1697,11 @@ void Weapon::GetMuzzlePosition(vec3_t position, vec3_t vBarrelPos, vec3_t forwar
 
                 AngleVectors(player->m_vViewAng, vViewFwd, NULL, NULL);
                 vAimEnd = player->m_vEyeCameraPos + vViewFwd * 16384.0f;
-                // Find the first thing on the crosshair line that the bullet will
-                // really stop at. The bullet goes through players, bushes, glass,
-                // water, paper, fences and thin wood or metal; aiming at one of
-                // those right in front of you would tilt the whole shot, so look
-                // past them and aim at the solid surface behind. Hitboxes and lag
-                // compensation are used the same way the bullet uses them.
+                // Find what the crosshair is really on: the first player hitbox or
+                // solid surface. Bushes, glass, water, paper, fences and thin wood
+                // or metal don't count (the bullet goes through them, and aiming at
+                // one right in front of you would tilt the whole shot), so look past
+                // them. Hitboxes and lag compensation are used the way the bullet uses them.
                 {
                     Vector  vCur     = player->m_vEyeCameraPos;
                     Entity *passEnt  = player;
@@ -1731,8 +1730,9 @@ void Weapon::GetMuzzlePosition(vec3_t position, vec3_t vBarrelPos, vec3_t forwar
                         bool bSkip = false;
                         if (aimTrace.ent && aimTrace.ent->entity && aimTrace.ent->entity != world
                             && !aimTrace.ent->r.bmodel) {
-                            bSkip   = true; // a player or other model: bullets carry on behind it
-                            passEnt = aimTrace.ent->entity;
+                            // a player (hitbox) or other model: aim right at it, so the
+                            // shot lands exactly where the crosshair is on him
+                            bSkip = false;
                         } else if ((aimTrace.surfaceFlags & (SURF_FOLIAGE | SURF_GLASS | SURF_PUDDLE | SURF_PAPER))
                                    || (aimTrace.contents & (CONTENTS_WATER | CONTENTS_FENCE))
                                    || ((aimTrace.surfaceFlags & SURF_WOOD) && bPenWood)
