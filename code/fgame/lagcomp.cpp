@@ -120,7 +120,8 @@ void G_LagCompRecord(void)
 {
     int i;
 
-    if (!g_lagcomp || !g_lagcomp->integer || g_gametype->integer == GT_SINGLE_PLAYER) {
+    if (!((g_lagcomp && g_lagcomp->integer) || (g_lagcomp_debug && g_lagcomp_debug->integer))
+        || g_gametype->integer == GT_SINGLE_PLAYER) {
         return;
     }
 
@@ -252,4 +253,150 @@ void G_LagCompEnd(void)
     }
 
     s_active = qfalse;
+}
+
+/*
+==============
+LagComp_OriginAt
+
+Where player i was at the given server time (from the history), or qfalse.
+==============
+*/
+static qboolean LagComp_OriginAt(int i, int iTime, vec3_t out)
+{
+    const lagFrame_t *a = NULL;
+    const lagFrame_t *b = NULL;
+    int               k;
+
+    for (k = 0; k < LAGCOMP_FRAMES; k++) {
+        const lagFrame_t *f = &s_history[i][(s_head[i] - k + LAGCOMP_FRAMES) % LAGCOMP_FRAMES];
+
+        if (!f->time) {
+            break;
+        }
+        if (f->time > iTime) {
+            b = f;
+            continue;
+        }
+        a = f;
+        break;
+    }
+    if (!a || !a->valid) {
+        return qfalse;
+    }
+    if (b && b->valid && b->time > a->time && Distance(a->origin, b->origin) < 256) {
+        float frac = (float)(iTime - a->time) / (float)(b->time - a->time);
+        out[0]     = a->origin[0] + (b->origin[0] - a->origin[0]) * frac;
+        out[1]     = a->origin[1] + (b->origin[1] - a->origin[1]) * frac;
+        out[2]     = a->origin[2] + (b->origin[2] - a->origin[2]) * frac;
+    } else {
+        VectorCopy(a->origin, out);
+    }
+    return qtrue;
+}
+
+/*
+==============
+G_LagCompAimProbe
+
+Debug (g_lagcomp_debug): for the player the shooter's crosshair is closest to,
+print how far sideways the crosshair line passes from him if he were rewound
+by 0, 25, 50 ... 200 ms. The rewind with the smallest number is where the
+shooter really saw him, so it shows whether lag comp rewinds the right amount.
+Works with g_lagcomp 0 too.
+==============
+*/
+void G_LagCompAimProbe(Entity *shooter, const vec3_t vEye, const vec3_t vFwd)
+{
+    static const int steps = 9;
+    Player          *pShooter;
+    float            fwd2[2], len;
+    int              i, d;
+    int              iBest     = -1;
+    float            fBestOff  = 1e9f;
+    float            fBestDist = 0;
+    float            offs[steps];
+    float            bestOffs[steps];
+
+    if (!g_lagcomp_debug || !g_lagcomp_debug->integer) {
+        return;
+    }
+    if (!shooter || !shooter->IsSubclassOfPlayer() || !shooter->edict->client) {
+        return;
+    }
+    pShooter = static_cast<Player *>(shooter);
+
+    fwd2[0] = vFwd[0];
+    fwd2[1] = vFwd[1];
+    len     = sqrt(fwd2[0] * fwd2[0] + fwd2[1] * fwd2[1]);
+    if (len < 0.1f) {
+        return; // looking straight up or down
+    }
+    fwd2[0] /= len;
+    fwd2[1] /= len;
+
+    for (i = 0; i < game.maxclients && i < MAX_CLIENTS; i++) {
+        gentity_t *edict = &g_entities[i];
+        float      fMin  = 1e9f;
+        float      fDist = 0;
+        qboolean   bAny  = qfalse;
+
+        if (edict == shooter->edict || !LagComp_IsTarget(edict)) {
+            continue;
+        }
+        for (d = 0; d < steps; d++) {
+            vec3_t org;
+            float  dx, dy, along, side;
+
+            offs[d] = -1;
+            if (!LagComp_OriginAt(i, level.svsTime - d * 25, org)) {
+                continue;
+            }
+            dx    = org[0] - vEye[0];
+            dy    = org[1] - vEye[1];
+            along = dx * fwd2[0] + dy * fwd2[1];
+            if (along < 32) {
+                continue;
+            }
+            side    = fabs(dx * fwd2[1] - dy * fwd2[0]);
+            offs[d] = side;
+            bAny    = qtrue;
+            if (side < fMin) {
+                fMin  = side;
+                fDist = along;
+            }
+        }
+        if (bAny && fMin < fBestOff) {
+            fBestOff  = fMin;
+            fBestDist = fDist;
+            iBest     = i;
+            memcpy(bestOffs, offs, sizeof(offs));
+        }
+    }
+
+    if (iBest < 0 || fBestOff > 48) {
+        return; // not aiming at anyone
+    }
+
+    {
+        char line[256];
+        int  bestD = 0;
+
+        line[0] = 0;
+        for (d = 0; d < steps; d++) {
+            Q_strcat(line, sizeof(line), bestOffs[d] < 0 ? " -" : va(" %.0f", bestOffs[d]));
+            if (bestOffs[d] >= 0 && bestOffs[d] <= bestOffs[bestD]) {
+                bestD = d;
+            }
+        }
+        gi.Printf(
+            "LCAIM %s -> %s at %.0fu | cmd rewind %d ms | sideways miss at 0/25/50/.../200 ms:%s | best %d ms\n",
+            pShooter->client->pers.netname,
+            g_entities[iBest].client->pers.netname,
+            fBestDist,
+            pShooter->m_iLagCompCmdTime > 0 ? level.svsTime - pShooter->m_iLagCompCmdTime : -1,
+            line,
+            bestD * 25
+        );
+    }
 }

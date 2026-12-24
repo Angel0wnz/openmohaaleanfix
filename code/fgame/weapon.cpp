@@ -1712,6 +1712,7 @@ void Weapon::GetMuzzlePosition(vec3_t position, vec3_t vBarrelPos, vec3_t forwar
                     int     iSteps;
 
                     m_iAimDbgSkips = 0;
+                    G_LagCompAimProbe(player, player->m_vEyeCameraPos, vViewFwd);
                     G_LagCompBegin(player);
                     for (iSteps = 0; iSteps < 24; iSteps++) {
                         aimTrace = G_Trace(

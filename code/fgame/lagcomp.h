@@ -36,3 +36,4 @@ void G_LagCompReset(void);
 void G_LagCompRecord(void);
 void G_LagCompBegin(Entity *shooter);
 void G_LagCompEnd(void);
+void G_LagCompAimProbe(Entity *shooter, const vec3_t vEye, const vec3_t vFwd);
