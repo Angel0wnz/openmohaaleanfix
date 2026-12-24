@@ -157,6 +157,8 @@ cvar_t *g_nade_debug;
 cvar_t *g_lagcomp;
 cvar_t *g_lagcomp_max;
 cvar_t *g_lagcomp_debug;
+cvar_t *g_lagcomp_minping;
+cvar_t *g_lagcomp_maxping;
 cvar_t *g_sniper_hipspread;
 cvar_t *g_lean_wallstop;
 cvar_t *g_body_wallstop;
@@ -524,6 +526,10 @@ void CVAR_Init(void)
     g_lagcomp             = gi.Cvar_Get("g_lagcomp", "0", CVAR_SERVERINFO);
     g_lagcomp_max         = gi.Cvar_Get("g_lagcomp_max", "200", 0); // most it rewinds, in ms
     g_lagcomp_debug       = gi.Cvar_Get("g_lagcomp_debug", "0", 0);
+    // only players pinging above minping get help, and only for the part above it;
+    // ping counts up to maxping at most (so the most anyone is rewound is maxping - minping)
+    g_lagcomp_minping     = gi.Cvar_Get("g_lagcomp_minping", "80", 0);
+    g_lagcomp_maxping     = gi.Cvar_Get("g_lagcomp_maxping", "150", 0);
     // Community patch: spread of scoped weapons (snipers) fired without the scope. 1 = normal, 0 = none
     g_sniper_hipspread    = gi.Cvar_Get("g_sniper_hipspread", "1", 0);
 

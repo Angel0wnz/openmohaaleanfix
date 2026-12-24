@@ -170,9 +170,30 @@ void G_LagCompBegin(Entity *shooter)
     }
 
     pShooter = static_cast<Player *>(shooter);
-    iTarget  = pShooter->m_iLagCompCmdTime;
-    if (iTarget <= 0 || iTarget >= level.svsTime) {
-        return;
+
+    if (g_lagcomp_minping && g_lagcomp_minping->integer > 0) {
+        // Ping band: players at or under minping get nothing (the stock
+        // g_smoothClients prediction already covers them). Above it, only the
+        // part of the ping over minping is made up, and ping counts up to
+        // maxping at most.
+        int iPing    = pShooter->client->ps.ping;
+        int iMaxPing = g_lagcomp_maxping ? g_lagcomp_maxping->integer : 150;
+
+        if (iPing <= g_lagcomp_minping->integer) {
+            return;
+        }
+        if (iMaxPing > 0 && iPing > iMaxPing) {
+            iPing = iMaxPing;
+        }
+        iTarget = level.svsTime - (iPing - g_lagcomp_minping->integer);
+        if (iTarget >= level.svsTime) {
+            return;
+        }
+    } else {
+        iTarget = pShooter->m_iLagCompCmdTime;
+        if (iTarget <= 0 || iTarget >= level.svsTime) {
+            return;
+        }
     }
 
     iMax = g_lagcomp_max ? g_lagcomp_max->integer : 200;
@@ -390,8 +411,9 @@ void G_LagCompAimProbe(Entity *shooter, const vec3_t vEye, const vec3_t vFwd)
             }
         }
         gi.Printf(
-            "LCAIM %s -> %s at %.0fu | cmd rewind %d ms | sideways miss at 0/25/50/.../200 ms:%s | best %d ms\n",
+            "LCAIM %s (ping %d) -> %s at %.0fu | cmd rewind %d ms | sideways miss at 0/25/50/.../200 ms:%s | best %d ms\n",
             pShooter->client->pers.netname,
+            pShooter->client->ps.ping,
             g_entities[iBest].client->pers.netname,
             fBestDist,
             pShooter->m_iLagCompCmdTime > 0 ? level.svsTime - pShooter->m_iLagCompCmdTime : -1,
