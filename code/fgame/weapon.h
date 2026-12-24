@@ -182,6 +182,8 @@ protected:
     float          m_fFireSpreadMultTimeCap[MAX_FIREMODES];
     float          m_fFireSpreadMultTime[MAX_FIREMODES];
     float          m_fFireSpreadMult[MAX_FIREMODES];
+    float          m_fAimDbgDist  = 0; // community patch debug, not saved
+    int            m_iAimDbgSkips = 0;
     qboolean       m_bShareClip;
     qboolean       m_bCanPartialReload;
 

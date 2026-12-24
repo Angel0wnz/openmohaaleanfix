@@ -1679,6 +1679,8 @@ void Weapon::GetMuzzlePosition(vec3_t position, vec3_t vBarrelPos, vec3_t forwar
             }
 
             VectorCopy(player->m_vViewPos, position);
+            m_fAimDbgDist  = -1;
+            m_iAimDbgSkips = 0;
 
             //
             // Community patch (lean/peek fix):
@@ -1695,26 +1697,58 @@ void Weapon::GetMuzzlePosition(vec3_t position, vec3_t vBarrelPos, vec3_t forwar
 
                 AngleVectors(player->m_vViewAng, vViewFwd, NULL, NULL);
                 vAimEnd = player->m_vEyeCameraPos + vViewFwd * 16384.0f;
-                // Find what the crosshair is really on, the same way the bullet will:
-                // against hitboxes (not the much bigger player boxes, which made a
-                // nearby player's box pull the shot several degrees off), and with
-                // other players where this player saw them (lag compensation).
-                G_LagCompBegin(player);
-                aimTrace = G_Trace(
-                    player->m_vEyeCameraPos,
-                    vec_zero,
-                    vec_zero,
-                    vAimEnd,
-                    player,
-                    MASK_SHOT,
-                    qfalse,
-                    "Weapon::GetMuzzlePosition aim",
-                    qtrue
-                );
-                G_LagCompEnd();
+                // Find the first thing on the crosshair line that the bullet will
+                // really stop at. The bullet goes through players, bushes, glass,
+                // water, paper, fences and thin wood or metal; aiming at one of
+                // those right in front of you would tilt the whole shot, so look
+                // past them and aim at the solid surface behind. Hitboxes and lag
+                // compensation are used the same way the bullet uses them.
+                {
+                    Vector  vCur     = player->m_vEyeCameraPos;
+                    Entity *passEnt  = player;
+                    Vector  vAimPt   = vAimEnd;
+                    bool    bPenWood = bulletthroughwood[0] > 0 || bulletthroughwood[1] > 0;
+                    bool    bPenMetal = bulletthroughmetal[0] > 0 || bulletthroughmetal[1] > 0;
+                    int     iSteps;
 
-                if (!aimTrace.startsolid && !aimTrace.allsolid) {
-                    vAimDir = Vector(aimTrace.endpos) - Vector(position);
+                    m_iAimDbgSkips = 0;
+                    G_LagCompBegin(player);
+                    for (iSteps = 0; iSteps < 24; iSteps++) {
+                        aimTrace = G_Trace(
+                            vCur, vec_zero, vec_zero, vAimEnd, passEnt, MASK_SHOT, qfalse,
+                            "Weapon::GetMuzzlePosition aim", qtrue
+                        );
+                        if (aimTrace.fraction >= 1.0f && !aimTrace.startsolid) {
+                            vAimPt = vAimEnd;
+                            break;
+                        }
+                        if (aimTrace.startsolid || aimTrace.allsolid) {
+                            // inside a thin wall or board the bullet goes through: step on
+                            vCur += vViewFwd * 8.0f;
+                            continue;
+                        }
+                        bool bSkip = false;
+                        if (aimTrace.ent && aimTrace.ent->entity && aimTrace.ent->entity != world
+                            && !aimTrace.ent->r.bmodel) {
+                            bSkip   = true; // a player or other model: bullets carry on behind it
+                            passEnt = aimTrace.ent->entity;
+                        } else if ((aimTrace.surfaceFlags & (SURF_FOLIAGE | SURF_GLASS | SURF_PUDDLE | SURF_PAPER))
+                                   || (aimTrace.contents & (CONTENTS_WATER | CONTENTS_FENCE))
+                                   || ((aimTrace.surfaceFlags & SURF_WOOD) && bPenWood)
+                                   || ((aimTrace.surfaceFlags & (SURF_GRILL | SURF_METAL)) && bPenMetal)) {
+                            bSkip = true;
+                        }
+                        if (!bSkip) {
+                            vAimPt = aimTrace.endpos;
+                            break;
+                        }
+                        m_iAimDbgSkips++;
+                        vCur = Vector(aimTrace.endpos) + vViewFwd * 4.0f;
+                    }
+                    G_LagCompEnd();
+
+                    m_fAimDbgDist = (vAimPt - player->m_vEyeCameraPos).length();
+                    vAimDir       = vAimPt - Vector(position);
                     if (vAimDir.length() > 16.0f) {
                         AngleVectors(vAimDir.toAngles(), forward, right, up);
                     }
@@ -1947,10 +1981,12 @@ void Weapon::Shoot(Event *ev)
                             AngleVectorsLeft(Vector(0, player->m_vViewAng[YAW], 0), vYawFwd, vYawLeft, NULL);
                             vOff = Vector(pos) - (player->m_bEyeCameraValid ? player->m_vEyeCameraPos : player->m_vViewPos);
                             gi.Printf(
-                                "AIMDBG lean %.0f %s | dir off crosshair %.2f deg | start vs camera f %.1f l %.1f u %.1f | spread %.0f %.0f\n",
+                                "AIMDBG lean %.0f %s | dir off crosshair %.2f deg | aim at %.0f u skipped %d | start vs camera f %.1f l %.1f u %.1f | spread %.0f %.0f\n",
                                 player->client->ps.fLeanAngle,
                                 player->IsZoomed() ? "scoped" : "unscoped",
                                 RAD2DEG(acos(fDot)),
+                                m_fAimDbgDist,
+                                m_iAimDbgSkips,
                                 DotProduct(vOff, vYawFwd),
                                 DotProduct(vOff, vYawLeft),
                                 vOff[2],
